@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
@@ -78,14 +79,38 @@ process.stdout.write(JSON.stringify(names));`,
 
 describe("packaged node: modules", () => {
 	let outputDirectory: string;
+	const userScript = "export const mine = 1;\n";
 
 	before(async () => {
 		outputDirectory = await mkdtemp(join(tmpdir(), "open-orange-package-"));
-		await buildPackage(outputDirectory);
+		await writeFile(join(outputDirectory, "my-script.js"), userScript);
+		// As `pnpm build <directory>` from the repository root, with a relative path.
+		await buildPackage(relative(process.cwd(), outputDirectory));
 	});
 
 	after(async () => {
 		await rm(outputDirectory, { force: true, recursive: true });
+	});
+
+	it("when the output directory holds a file the build did not write, the build keeps it, and every module the CLI imports exists", async () => {
+		await init;
+		assert.equal(await readFile(join(outputDirectory, "my-script.js"), "utf8"), userScript);
+		const missing: string[] = [];
+		const pending = [join(outputDirectory, "bin.js")];
+		const seen = new Set<string>();
+		for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
+			if (seen.has(file)) continue;
+			seen.add(file);
+			if (!existsSync(file)) {
+				missing.push(relative(outputDirectory, file));
+				continue;
+			}
+			for (const { n: specifier } of parse(await readFile(file, "utf8"))[0]) {
+				if (specifier?.startsWith(".") === true) pending.push(resolve(dirname(file), specifier));
+			}
+		}
+		assert.deepEqual(missing, []);
+		assert.ok(seen.size > 2, "the CLI loads its commands from chunks");
 	});
 
 	it("when a Worker imports any stock export of a shimmed node: module from the built package, the export exists", async () => {
@@ -127,5 +152,23 @@ describe("packaged node: modules", () => {
 			}
 		}
 		assert.deepEqual([...undeclared].sort(), []);
+	});
+});
+
+describe("a build's list of its own files", () => {
+	it("when that list is a symlink, the build refuses it and never writes through it", async () => {
+		const directory = await mkdtemp(join(tmpdir(), "open-orange-package-link-"));
+		try {
+			const sentinel = join(directory, "package.json");
+			const sentinelText = '{"name":"sentinel"}\n';
+			await writeFile(sentinel, sentinelText);
+			const outputDirectory = join(directory, "out");
+			await mkdir(outputDirectory);
+			await symlink("../package.json", join(outputDirectory, "cli-files.json"));
+			await assert.rejects(buildPackage(outputDirectory), /cli-files\.json is a symlink/);
+			assert.equal(await readFile(sentinel, "utf8"), sentinelText);
+		} finally {
+			await rm(directory, { force: true, recursive: true });
+		}
 	});
 });

@@ -104,6 +104,20 @@ export function failureExitCode(error: unknown): number {
 }
 
 let outcomeExitCode: number | undefined;
+let failureMessage: string | undefined;
+
+/**
+ * Records the message of a failure that may be a bug, for its issue report. A command that prints
+ * its failure elsewhere than stderr, such as a JSON event on stdout, still gets a prefilled report.
+ */
+export function recordFailure(message: string): void {
+	failureMessage = message;
+}
+
+/** The text of a failed command's issue report: its recorded failure, else what it last printed on stderr. */
+export function issueReportText(lastError: string): string {
+	return failureMessage ?? lastError;
+}
 
 /**
  * Returns `code` and marks it as the command's result, such as a doctor check that failed or

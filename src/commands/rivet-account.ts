@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import { ExpectedFailure, failureExitCode } from "../cli/issue-report.js";
 import { isRivetMcpConfigured } from "./mcp.js";
+import { defaultCloudApi } from "./cloud-api-url.js";
 import { createRivetCloudClient } from "./rivet-cloud-api.js";
 
 // Sign-in and the cluster link. These read and write the files of the Rivet CLI, so `rivet login`
@@ -17,7 +18,7 @@ import { createRivetCloudClient } from "./rivet-cloud-api.js";
 // https://github.com/rivet-dev/actors/blob/587132c26994d9358b1ed1633641f023cb8f3942/engine/packages/cli/src/credentials.rs#L1-L97
 // https://github.com/rivet-dev/actors/blob/587132c26994d9358b1ed1633641f023cb8f3942/engine/packages/cli/src/target.rs#L1-L336
 
-export const defaultCloudApi = "https://cloud-api.rivet.dev";
+export { defaultCloudApi } from "./cloud-api-url.js";
 
 const clientId = "rivet-cli";
 const scope = "rivet:cloud:read rivet:cloud:write";
@@ -193,9 +194,14 @@ function fixedAuth(token: string, description: string): CloudAuth {
  * Finds credentials in order: the flag, RIVET_CLOUD_TOKEN, the login session for this API, then the
  * legacy token in ~/.rivet/credentials.
  */
-export async function resolveCloudAuth(flag: string | undefined, apiUrl: string): Promise<CloudAuth | undefined> {
+export async function resolveCloudAuth(
+	flag: string | undefined,
+	apiUrl: string,
+	// RIVET_CLOUD_TOKEN. Passed by the caller, so an environment that leaves it out has no token.
+	environmentToken: string | undefined,
+): Promise<CloudAuth | undefined> {
 	if (flag !== undefined && flag.length > 0) return fixedAuth(flag, "--token flag");
-	const fromEnvironment = process.env.RIVET_CLOUD_TOKEN?.trim();
+	const fromEnvironment = environmentToken?.trim();
 	if (fromEnvironment !== undefined && fromEnvironment.length > 0) {
 		return fixedAuth(fromEnvironment, "RIVET_CLOUD_TOKEN");
 	}
@@ -227,6 +233,13 @@ export function cloudApiUrl(flag?: string): string {
 	return flag ?? defaultCloudApi;
 }
 
+/** RIVET_CLUSTER, RIVET_ORG, and RIVET_CLOUD_TOKEN. */
+export interface ClusterEnvironment {
+	readonly cluster?: string | undefined;
+	readonly org?: string | undefined;
+	readonly token?: string | undefined;
+}
+
 export interface ClusterTarget {
 	readonly apiUrl: string;
 	readonly auth: CloudAuth | undefined;
@@ -240,16 +253,21 @@ export interface ClusterTarget {
  */
 export async function resolveClusterTarget(
 	flags: { cloudApi?: string | undefined; cluster?: string | undefined; org?: string | undefined; token?: string | undefined } = {},
+	environment: ClusterEnvironment = {
+		cluster: process.env.RIVET_CLUSTER,
+		org: process.env.RIVET_ORG,
+		token: process.env.RIVET_CLOUD_TOKEN,
+	},
 ): Promise<ClusterTarget> {
 	const link = findLink();
 	const apiUrl = cloudApiUrl(flags.cloudApi);
-	const namedCluster = flags.cluster ?? (process.env.RIVET_CLUSTER || undefined);
+	const namedCluster = flags.cluster ?? (environment.cluster || undefined);
 	// A link's organization belongs to its cluster, so it does not apply to any other cluster.
 	// https://github.com/rivet-dev/actors/blob/587132c26994d9358b1ed1633641f023cb8f3942/engine/packages/cli/src/target.rs#L100-L125
-	const organization = flags.org ?? (process.env.RIVET_ORG || undefined) ?? (namedCluster === undefined ? link?.org : undefined);
+	const organization = flags.org ?? (environment.org || undefined) ?? (namedCluster === undefined ? link?.org : undefined);
 	return {
 		apiUrl,
-		auth: await resolveCloudAuth(flags.token, apiUrl),
+		auth: await resolveCloudAuth(flags.token, apiUrl, environment.token),
 		cluster: namedCluster ?? link?.cluster,
 		organization,
 	};
@@ -354,8 +372,6 @@ export interface AccountIo {
 	log(message: string): void;
 }
 
-export const accountCommands: ReadonlySet<string> = new Set(["link", "login", "logout", "unlink", "whoami"]);
-
 export function renderAccountHelp(command: string): string {
 	const shared = "  --cloud-api <url>   Rivet Cloud API. Default https://cloud-api.rivet.dev.";
 	switch (command) {
@@ -422,7 +438,7 @@ export async function runAccountCommand(args: readonly string[], io: AccountIo):
 				return 0;
 			}
 			case "whoami": {
-				const auth = await resolveCloudAuth(values.token, apiUrl);
+				const auth = await resolveCloudAuth(values.token, apiUrl, process.env.RIVET_CLOUD_TOKEN);
 				if (auth === undefined) {
 					throw new ExpectedFailure("Not signed in to Rivet Cloud. Run `orange login`, or set RIVET_CLOUD_TOKEN or pass --token for CI.");
 				}
@@ -438,7 +454,7 @@ export async function runAccountCommand(args: readonly string[], io: AccountIo):
 			case "link": {
 				if (values.cluster === undefined) throw new ExpectedFailure("orange link needs a cluster. Pass --cluster <name>.");
 				// The same call that `orange deploy` makes first, so a cluster that does not exist fails here.
-				const auth = await resolveCloudAuth(values.token, apiUrl);
+				const auth = await resolveCloudAuth(values.token, apiUrl, process.env.RIVET_CLOUD_TOKEN);
 				const organization = values.org ?? (process.env.RIVET_ORG?.trim() || undefined);
 				if (auth === undefined) {
 					io.error(`Not signed in, so Orange did not check that cluster ${values.cluster} exists. Run \`orange login\` to check it.`);

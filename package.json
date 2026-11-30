@@ -55,6 +55,7 @@
     "@rivet-dev/sandbox-adapter": "0.5.7",
     "capnweb": "0.12.0",
     "devalue": "5.9.4",
+    "effect": "4.1.7",
     "es-module-lexer": "1.7.0",
     "esbuild": "0.28.1",
     "heap-js": "2.5.0",

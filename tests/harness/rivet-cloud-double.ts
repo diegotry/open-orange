@@ -49,6 +49,8 @@ export interface RivetCloudDoubleOptions {
 	uploadRejection?: { code: string; message: string; status: number } | { html: string; status: number };
 	// How the browser answers a device sign-in after one pending poll. Default `approve`.
 	signIn?: "approve" | "deny";
+	// Every cluster API call answers this status, as an overloaded Rivet Cloud does.
+	serverError?: number;
 }
 
 export interface ReceivedUpload {
@@ -312,6 +314,10 @@ export async function startRivetCloudDouble(options: RivetCloudDoubleOptions): P
 			holds.delete(url.pathname);
 			hold.reached();
 			await hold.released;
+		}
+		if (options.serverError !== undefined) {
+			error(response, options.serverError, "ServiceUnavailable", "Rivet Cloud is overloaded.");
+			return;
 		}
 		const bearer = request.headers.authorization;
 		if (bearer !== `Bearer ${options.token}` && (session.accessToken === undefined || bearer !== `Bearer ${session.accessToken}`)) {

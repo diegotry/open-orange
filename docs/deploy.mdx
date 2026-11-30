@@ -197,8 +197,29 @@ Make a cluster token in the Rivet dashboard: open the cluster, then **Settings**
 A cluster token cannot create a runner pool, so the pool must exist first. Create it in
 the dashboard, or deploy one time with `orange login`.
 
-```sh
-$ RIVET_CLOUD_TOKEN=<cluster token> orange deploy --cluster my-cluster
+This GitHub Actions workflow deploys on each push to `main`. `--json` prints one
+JSON object per line, so a later step can read the build ID and URL.
+
+```yaml
+name: Deploy
+on:
+  push:
+    branches: [main]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm dlx open-orange deploy --cluster my-cluster --json
+        env:
+          RIVET_CLOUD_TOKEN: ${{ secrets.RIVET_CLOUD_TOKEN }}
 ```
 
 <AiContext summary="Sign-in, every flag, secret rules, refused values, rollback, failed deploys, and self-host details">
@@ -240,7 +261,8 @@ In CI, name the cluster with `--cluster` or `RIVET_CLUSTER`. The cluster token i
 #### What happens during a deploy
 
 1. Orange reads the cluster's regions. This checks the token and the cluster
-   before anything is built.
+   before anything is built. Then it checks that `docker` is on `PATH` and that
+   its daemon answers.
 2. Orange runs `build.command` from the Wrangler configuration, if there is one, on the
    machine that deploys, as `wrangler deploy` does.
 3. `docker build --platform linux/amd64` builds the image, and
@@ -266,7 +288,30 @@ In CI, name the cluster with `--cluster` or `RIVET_CLUSTER`. The cluster token i
 | The build fails | The deploy stops before the pool changes. |
 | The pool goes `degraded` or `down` during the rollout | The deploy stops. Orange prints the pool's reason and the command that rolls the pool back to its earlier build. |
 
-`--build <id>` builds nothing, so it skips steps 2 to 4.
+`--build <id>` builds nothing, so it skips steps 2 to 4 and needs no Docker.
+
+#### JSON output and exit codes
+
+`orange deploy --json` prints one JSON object per line on stdout, each with a `type`.
+Docker's output and `build.command`'s output go to stderr. The last line is the result
+or the failure:
+
+```json
+{"type":"deployed","reference":"hello-durable-object:20261112-093000","buildId":"<build-id>","cluster":"my-cluster","region":"<region>","pool":"default","url":"<pool URL>"}
+{"type":"failure","message":"...","hint":"Run orange deploy --help."}
+```
+
+`hint` is set for invalid arguments only. `reference` is the build's `image:tag`. With
+`--build <id>`, it is the image that Rivet Cloud holds for the build, and it is left out when
+Rivet Cloud does not name one. The lines before the last are `warning`,
+`start`, `image_build`, `upload`, `upload_retry`, `prepare`, `build_ready`, `secret`,
+`unpin`, and `rollout`. `--dry-run --json` ends with `dry_run`, which holds the plan.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Deployed, or the dry run finished |
+| 1 | The deploy failed, such as a rejected token, no Docker, or a failed build or rollout |
+| 2 | Invalid arguments, such as an unknown flag, `-e KEY=VALUE`, or `--node-count 0` |
 
 #### What goes into the image
 
@@ -412,6 +457,7 @@ reads the value from your shell.
 | `--node-count <count>` | Number of nodes in the pool. |
 | `--dry-run` | Write the build context and print the plan. Orange calls no API. |
 | `--outdir <dir>` | Write `Dockerfile` and `context/` here. |
+| `--json` | Print JSON Lines on stdout. See [JSON output and exit codes](#json-output-and-exit-codes). |
 
 A new pool without `--machine-type` and `--node-count` gets the Rivet Cloud defaults. Orange sends neither value.
 

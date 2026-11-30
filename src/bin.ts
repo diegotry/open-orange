@@ -7,20 +7,13 @@ import {
 	type CommandDefinition,
 	pinnedWranglerVersion,
 } from "./command-registry.js";
-import { runTypesCommand } from "./commands/types.js";
-import { runD1Command } from "./commands/d1.js";
-import { runDevCommand } from "./commands/dev.js";
-import { renderDoctorHelp, runDoctorCommand } from "./commands/doctor.js";
-import { renderServeHelp, runServeCommand } from "./commands/serve.js";
-import { renderDeployHelp, runDeployCommand } from "./commands/deploy.js";
-import { accountCommands, defaultCloudApi, renderAccountHelp, runAccountCommand } from "./commands/rivet-account.js";
-import { renderMcpHelp, runMcpCommand } from "./commands/mcp.js";
-import { runMigrateCommand } from "./commands/migrate.js";
+import { defaultCloudApi } from "./commands/cloud-api-url.js";
+import type { D1CommandPath } from "./commands/d1.js";
 import { orangeVersion } from "./version.js";
 import { renderBrand, renderDevHelp } from "./commands/dev-output.js";
 import { createTheme } from "./cli/theme.js";
 import { dropOutputAfterReaderCloses } from "./cli/closed-output.js";
-import { exitWithOutcome, issueUrl, renderIssueLine, shouldOfferIssueReport } from "./cli/issue-report.js";
+import { exitWithOutcome, issueReportText, issueUrl, renderIssueLine, shouldOfferIssueReport } from "./cli/issue-report.js";
 import { hasWranglerUpdateCheckStarted } from "./config/load-wrangler.js";
 
 interface CliIo {
@@ -33,7 +26,69 @@ const defaultIo: CliIo = {
 	error: (message) => console.error(message),
 };
 
-const orangeOnlyCommands: ReadonlySet<string> = new Set(["deploy", "doctor", "mcp", "migrate", "serve", ...accountCommands]);
+interface CliCommand {
+	// A command path, such as `deploy` or `d1 migrations apply`.
+	readonly name: string;
+	// Orange's own command, found by its first argument. Any other is found through the Wrangler
+	// command registry, and without `help` it prints Wrangler's help.
+	readonly orangeOnly: boolean;
+	readonly help?: () => Promise<string>;
+	readonly run: (args: readonly string[], io: CliIo) => Promise<number>;
+}
+
+const stdoutTheme = () => createTheme(process.stdout);
+
+const accountCommand = (name: string): CliCommand => ({
+	help: async () => (await import("./commands/rivet-account.js")).renderAccountHelp(name),
+	name,
+	orangeOnly: true,
+	run: async (args, io) => (await import("./commands/rivet-account.js")).runAccountCommand(args, io),
+});
+
+const d1Command = (name: D1CommandPath): CliCommand => ({
+	name,
+	orangeOnly: false,
+	run: async (args, io) => (await import("./commands/d1.js")).runD1Command(name, args, { ...io, isInteractive: process.stdout.isTTY }),
+});
+
+// Every command that runs in Orange. Each module loads only when its command runs or prints help,
+// so a command never pays for the others. `serve`, `deploy`, and the account commands target Rivet,
+// not Cloudflare, so they replace Wrangler's commands of the same name.
+const cliCommands: readonly CliCommand[] = [
+	{
+		help: async () => (await import("./commands/doctor.js")).renderDoctorHelp(stdoutTheme()),
+		name: "doctor",
+		orangeOnly: true,
+		run: async (args, io) => (await import("./commands/doctor.js")).runDoctorCommand(args.slice(1), io),
+	},
+	...["link", "login", "logout", "unlink", "whoami"].map(accountCommand),
+	{
+		help: async () => (await import("./commands/mcp.js")).renderMcpHelp(stdoutTheme()),
+		name: "mcp",
+		orangeOnly: true,
+		run: async (args, io) => (await import("./commands/mcp.js")).runMcpCommand(args.slice(1), io),
+	},
+	// `migrate` prints the help of each of its subcommands itself.
+	{ name: "migrate", orangeOnly: true, run: async (args, io) => (await import("./commands/migrate.js")).runMigrateCommand(args.slice(1), io) },
+	{
+		help: async () => (await import("./commands/serve.js")).renderServeHelp(stdoutTheme()),
+		name: "serve",
+		orangeOnly: true,
+		run: async (args, io) => (await import("./commands/serve.js")).runServeCommand(args, io),
+	},
+	{
+		help: async () => (await import("./commands/deploy-help.js")).renderDeployHelp(stdoutTheme()),
+		name: "deploy",
+		orangeOnly: true,
+		run: async (args, io) => (await import("./commands/deploy.js")).runDeployCommand(args, io),
+	},
+	{ name: "types", orangeOnly: false, run: async (args, io) => (await import("./commands/types.js")).runTypesCommand(args, io) },
+	{ help: async () => renderDevHelp(stdoutTheme()), name: "dev", orangeOnly: false, run: async (args, io) => (await import("./commands/dev.js")).runDevCommand(args, io) },
+	...(["d1 execute", "d1 migrations apply", "d1 migrations list"] as const).map(d1Command),
+];
+
+const cliCommandsByName: ReadonlyMap<string, CliCommand> = new Map(cliCommands.map((command) => [command.name, command]));
+const orangeOnlyCommands: ReadonlySet<string> = new Set(cliCommands.filter((command) => command.orangeOnly).map((command) => command.name));
 
 const d1CommandPaths: ReadonlySet<string> = new Set(["d1 execute", "d1 migrations apply", "d1 migrations list"]);
 const cloudApiHelpRow = `      --cloud-api   Rivet Cloud API for --remote. Default ${defaultCloudApi}  [string]\n`;
@@ -231,43 +286,13 @@ export async function runOrange(
 	}
 	args = moveOrangeCommandFirst(args);
 	// Orange-only commands are not in the Wrangler command registry.
-	if (args[0] === "doctor") {
-		if (args.includes("--help") || args.includes("-h")) {
-			io.log(renderDoctorHelp(createTheme(process.stdout)));
+	const orangeOnly = cliCommandsByName.get(args[0] ?? "");
+	if (orangeOnly?.orangeOnly === true) {
+		if ((args.includes("--help") || args.includes("-h")) && orangeOnly.help !== undefined) {
+			io.log(await orangeOnly.help());
 			return 0;
 		}
-		return runDoctorCommand(args.slice(1), io);
-	}
-	// `serve`, `deploy`, and the account commands target Rivet, not Cloudflare, so they replace
-	// Wrangler's commands of the same name.
-	if (args[0] !== undefined && accountCommands.has(args[0])) {
-		if (args.includes("--help") || args.includes("-h")) {
-			io.log(renderAccountHelp(args[0]));
-			return 0;
-		}
-		return runAccountCommand(args, io);
-	}
-	if (args[0] === "mcp") {
-		if (args.includes("--help") || args.includes("-h")) {
-			io.log(renderMcpHelp(createTheme(process.stdout)));
-			return 0;
-		}
-		return runMcpCommand(args.slice(1), io);
-	}
-	if (args[0] === "migrate") return runMigrateCommand(args.slice(1), io);
-	if (args[0] === "serve") {
-		if (args.includes("--help") || args.includes("-h")) {
-			io.log(renderServeHelp(createTheme(process.stdout)));
-			return 0;
-		}
-		return runServeCommand(args, io);
-	}
-	if (args[0] === "deploy") {
-		if (args.includes("--help") || args.includes("-h")) {
-			io.log(renderDeployHelp(createTheme(process.stdout)));
-			return 0;
-		}
-		return runDeployCommand(args, io);
+		return orangeOnly.run(args, io);
 	}
 	const resolution = resolveCommand(args);
 	if (resolution.unknown !== undefined) {
@@ -282,24 +307,12 @@ export async function runOrange(
 		io.log(renderRootHelp(executableName));
 		return 0;
 	}
-	if (resolution.helpRequested && resolution.command.path.join(" ") === "dev") {
-		io.log(renderDevHelp(createTheme(process.stdout)));
-		return 0;
-	}
+	const command = cliCommandsByName.get(resolution.command.path.join(" "));
 	if (resolution.helpRequested) {
-		io.log(renderHelp(resolution.command, executableName));
+		io.log(command?.help === undefined ? renderHelp(resolution.command, executableName) : await command.help());
 		return 0;
 	}
-	const path = resolution.command.path.join(" ");
-	if (path === "types") {
-		return runTypesCommand(args, io);
-	}
-	if (path === "dev") {
-		return runDevCommand(args, io);
-	}
-	if (path === "d1 execute" || path === "d1 migrations apply" || path === "d1 migrations list") {
-		return runD1Command(path, args, { ...io, isInteractive: process.stdout.isTTY });
-	}
+	if (command !== undefined) return command.run(args, io);
 
 	io.error(
 		`open-orange command "${
@@ -343,7 +356,7 @@ if (
 		},
 	});
 	process.exitCode = exitCode;
-	if (shouldOfferIssueReport(exitCode)) printIssueLine(lastError);
+	if (shouldOfferIssueReport(exitCode)) printIssueLine(issueReportText(lastError));
 	if (hasWranglerUpdateCheckStarted()) {
 		await flushStandardStreams();
 		process.exit(exitCode);

@@ -19,7 +19,7 @@ importers:
         version: 0.5.0-rc.5(better-sqlite3@12.11.1)(ws@8.21.0)
       '@rivet-dev/durable-object-migrator':
         specifier: 1.0.3
-        version: 1.0.3
+        version: 1.0.3(effect@4.1.7)
       '@rivet-dev/sandbox-adapter':
         specifier: 0.5.7
         version: 0.5.7(@daytonaio/sdk@0.216.1)(e2b@2.63.0)(freestyle@0.2.23)
@@ -29,6 +29,9 @@ importers:
       devalue:
         specifier: 5.9.4
         version: 5.9.4
+      effect:
+        specifier: 4.1.7
+        version: 4.1.7
       es-module-lexer:
         specifier: 1.7.0
         version: 1.7.0
@@ -179,7 +182,7 @@ importers:
         version: 0.5.0-rc.5(better-sqlite3@12.11.1)(ws@8.21.0)
       '@rivet-dev/durable-object-migrator':
         specifier: 1.0.3
-        version: 1.0.3
+        version: 1.0.3(effect@4.1.7)
       '@rivet-dev/sandbox-adapter':
         specifier: 0.5.7
         version: 0.5.7(@daytonaio/sdk@0.216.1)(e2b@2.63.0)(freestyle@0.2.23)
@@ -2014,6 +2017,9 @@ packages:
 
   ee-first@1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
+
+  effect@4.1.7:
+    resolution: {integrity: sha512-8QUe2XO3auHF5r7+bfIDWxyXlLA0sso4Sia1QYP+vrYA7qb3sq1u2eJmhyXGmKc8yZ+TY2SNxPozeMdyKmWing==}
 
   emoji-regex@8.0.0:
     resolution: {integrity: sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==}
@@ -3998,9 +4004,11 @@ snapshots:
       - sqlite3
       - ws
 
-  '@rivet-dev/durable-object-migrator@1.0.3':
+  '@rivet-dev/durable-object-migrator@1.0.3(effect@4.1.7)':
     dependencies:
       devalue: 5.9.4
+    optionalDependencies:
+      effect: 4.1.7
 
   '@rivet-dev/sandbox-adapter@0.5.7(@daytonaio/sdk@0.216.1)(e2b@2.63.0)(freestyle@0.2.23)':
     optionalDependencies:
@@ -4465,6 +4473,8 @@ snapshots:
       undici: 8.12.4
 
   ee-first@1.1.1: {}
+
+  effect@4.1.7: {}
 
   emoji-regex@8.0.0: {}
 

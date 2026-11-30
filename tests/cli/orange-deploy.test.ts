@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 
 import { copyProject, repositoryRoot, type TemporaryProject, withDeadline } from "../harness/orange-dev.js";
 import { type RivetCloudDouble, type RivetCloudDoubleOptions, startRivetCloudDouble } from "../harness/rivet-cloud-double.js";
 
 const cliEntrypoint = join(repositoryRoot, "src", "bin.ts");
+const execFileAsync = promisify(execFile);
 const token = "cloud-token-value-7f3a";
 const cluster = "acme";
 
@@ -19,10 +23,10 @@ const dockerSkip =
 		? false
 		: "Docker is not running, so orange deploy cannot build an image here";
 
-// The developer's shell must not choose the cluster, token, or Rivet endpoint for a test.
+// The developer's shell must not choose the cluster, token, Rivet endpoint, or Docker context for a test.
 function cleanEnvironment(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
 	const env = Object.fromEntries(
-		Object.entries(process.env).filter(([name]) => !name.startsWith("RIVET_") && !name.startsWith("RIVETKIT_")),
+		Object.entries(process.env).filter(([name]) => !name.startsWith("RIVET_") && !name.startsWith("RIVETKIT_") && name !== "DOCKER_CONTEXT"),
 	);
 	return { ...env, ...extra };
 }
@@ -31,25 +35,45 @@ async function orangeDeploy(
 	project: TemporaryProject,
 	args: readonly string[],
 	env: NodeJS.ProcessEnv = {},
-): Promise<{ code: number | null; output: string; stdout: string }> {
+): Promise<{ code: number | null; output: string; stderr: string; stdout: string }> {
 	const child = spawn(
 		process.execPath,
 		["--import", "tsx", cliEntrypoint, "deploy", "--config", join(project.directory, "wrangler.jsonc"), ...args],
 		{ cwd: repositoryRoot, env: cleanEnvironment(env), stdio: ["ignore", "pipe", "pipe"] },
 	);
 	let output = "";
+	let stderr = "";
 	let stdout = "";
 	child.stdout.on("data", (chunk: Buffer) => {
 		output += chunk.toString();
 		stdout += chunk.toString();
 	});
-	child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
+	child.stderr.on("data", (chunk: Buffer) => {
+		output += chunk.toString();
+		stderr += chunk.toString();
+	});
 	const code = await withDeadline(
 		new Promise<number | null>((resolveExit) => child.once("exit", resolveExit)),
 		"orange deploy",
 		600_000,
 	);
-	return { code, output, stdout };
+	return { code, output, stderr, stdout };
+}
+
+// A `docker` on PATH that answers as a running daemon does, without one: `docker image save` writes
+// a small file in place of the image. `version` runs the given shell code instead, when set.
+async function withFakeDocker(body: (path: string) => Promise<void>, version = "echo 27.0.0"): Promise<void> {
+	const directory = await mkdtemp(join(tmpdir(), "open-orange-fake-docker-"));
+	try {
+		await writeFile(
+			join(directory, "docker"),
+			`#!/bin/sh\ncase "$1" in\n  version) ${version} ;;\n  image) [ "$2" = save ] && printf 'fake image' > "$4" ;;\nesac\n`,
+			{ flag: "wx", mode: 0o755 },
+		);
+		await body(`${directory}${delimiter}${process.env.PATH ?? ""}`);
+	} finally {
+		await rm(directory, { force: true, recursive: true });
+	}
 }
 
 // Each call gets its own image tag, and the image that a real build makes is removed afterwards,
@@ -104,13 +128,24 @@ test("a build that fails with a user fault stops the deploy with its reason and 
 	);
 });
 
-test("an upload that storage refuses fails with the storage reason and is never completed", { skip: dockerSkip }, async () => {
+test("an upload that storage refuses fails with the storage reason, is never retried or completed", async () => {
 	await withDeploy(
 		{ uploadRejection: { code: "BadDigest", message: "The Content-MD5 you specified did not match what we received.", status: 400 } },
 		async (cloud, project, env, tag) => {
-			const { code, output } = await orangeDeploy(project, ["--cloud-api", cloud.url, "--tag", tag], env);
-			assert.equal(code, 1, output);
-			assert.match(output, /Failed to upload the image\. Storage answered HTTP 400 BadDigest: The Content-MD5 you specified did not match what we received\./);
+			await withFakeDocker(async (PATH) => {
+				const human = await orangeDeploy(project, ["--cloud-api", cloud.url, "--tag", tag], { ...env, PATH });
+				assert.equal(human.code, 1, human.output);
+				assert.match(human.output, /Failed to upload the image\. Storage answered HTTP 400 BadDigest: The Content-MD5 you specified did not match what we received\./);
+				assert.doesNotMatch(human.output, /Upload attempt|Retrying/);
+
+				const json = await orangeDeploy(project, ["--cloud-api", cloud.url, "--tag", tag, "--json"], { ...env, PATH });
+				assert.equal(json.code, 1, json.output);
+				assert.deepEqual(
+					jsonLines(json.stdout).map((event) => event.type),
+					["start", "image_build", "upload", "failure"],
+				);
+			});
+			assert.equal(cloud.uploads.length, 2, "storage received one upload per deploy");
 			assert.ok(!cloud.requests.some((request) => request.endsWith("/complete")), cloud.requests.join("\n"));
 			assert.equal(cloud.pools.size, 0);
 		},
@@ -401,18 +436,105 @@ test("an image installs agentOS and the sandbox providers only for a Worker that
 	});
 });
 
-test("orange deploy refuses a variable Rivet sets and -e KEY=VAL before it builds or calls anything", async () => {
+test("orange deploy refuses a variable Rivet sets, and invalid arguments with exit 2, before it builds or calls anything", async () => {
 	await withDeploy({}, async (cloud, project, env) => {
 		const secret = await orangeDeploy(project, ["--cloud-api", cloud.url, "--var", "RIVET_TOKEN:x"], env);
 		assert.equal(secret.code, 1, secret.output);
 		assert.match(secret.output, /Rivet or Orange sets RIVET_TOKEN on every runner/);
 
 		const variable = await orangeDeploy(project, ["--cloud-api", cloud.url, "-e", "API_KEY=value"], env);
-		assert.equal(variable.code, 1, variable.output);
+		assert.equal(variable.code, 2, variable.output);
 		assert.match(variable.output, /-e, --env selects a Wrangler environment, not a variable/);
+
+		const nodeCount = await orangeDeploy(project, ["--cloud-api", cloud.url, "--node-count", "0", "--json"], env);
+		assert.equal(nodeCount.code, 2, nodeCount.output);
+		assert.deepEqual(jsonLines(nodeCount.stdout), [
+			{ hint: "Run orange deploy --help.", message: "--node-count must be a whole number of at least 1, not 0", type: "failure" },
+		]);
 
 		assert.deepEqual(cloud.requests, []);
 		assert.ok(!existsSync(deployDirectory(project)));
+	});
+});
+
+// Every stdout line of `--json` is one JSON object.
+function jsonLines(stdout: string): Record<string, unknown>[] {
+	return stdout
+		.trimEnd()
+		.split("\n")
+		.map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
+test("--json prints only JSON Lines, and the last one is the deployed build, pool, region, and cluster", async () => {
+	await withDeploy({ builds: { bld_new: "ready", bld_old: "ready" }, pools: { "iad/default": existingPool } }, async (cloud, project, env) => {
+		const { code, output, stdout } = await orangeDeploy(project, ["--cloud-api", cloud.url, "--build", "bld_new", "--json"], env);
+		assert.equal(code, 0, output);
+		const events = jsonLines(stdout);
+		// The image that Rivet Cloud holds for the build, not a name this deploy made up.
+		assert.deepEqual(events.at(-1), {
+			buildId: "bld_new",
+			cluster,
+			pool: "default",
+			reference: "existing:1",
+			region: "iad",
+			type: "deployed",
+			url: "https://default.iad.acme.rivet.test",
+		});
+		assert.deepEqual(
+			events.map((event) => event.type),
+			["start", "rollout", "deployed"],
+		);
+	});
+});
+
+test("a Rivet Cloud that keeps answering 503 fails the deploy with exit 1 after 3 attempts, and --json ends with the failure", async () => {
+	await withDeploy({ serverError: 503 }, async (cloud, project, env) => {
+		const { code, output, stderr, stdout } = await orangeDeploy(project, ["--cloud-api", cloud.url, "--build", "bld_new", "--json"], env);
+		assert.equal(code, 1, output);
+		const message = "Failed to list the regions of cluster acme (HTTP 503): Rivet Cloud is overloaded.";
+		assert.deepEqual(jsonLines(stdout), [{ message, type: "failure" }]);
+		// A failure that may be a bug offers a report on stderr, prefilled with the failure.
+		const link = /Looks like a bug\? Report it: (\S+)/.exec(stderr)?.[1];
+		assert.ok(link !== undefined, stderr);
+		const report = new URL(link).searchParams;
+		assert.equal(report.get("title"), `orange deploy: ${message}`);
+		assert.ok(report.get("body")?.includes(message), report.get("body") ?? "");
+		assert.deepEqual(cloud.requests, Array(3).fill(`GET /v2/clusters/${cluster}/regions`));
+		assert.deepEqual(cloud.poolUpdates, []);
+	});
+});
+
+test("without Docker or its daemon, a deploy fails before it runs the custom build, registers, or uploads anything", async () => {
+	await withDeploy({}, async (cloud, project, env) => {
+		// The project's own build writes a marker, so a build that ran before the check shows.
+		const configPath = join(project.directory, "wrangler.jsonc");
+		const config = JSON.parse(await readFile(configPath, "utf8")) as Record<string, unknown>;
+		await writeFile(configPath, JSON.stringify({ ...config, build: { command: "echo built > built.marker" } }));
+		const marker = join(project.directory, "built.marker");
+
+		const emptyPath = await mkdtemp(join(tmpdir(), "open-orange-no-docker-"));
+		try {
+			const missing = await orangeDeploy(project, ["--cloud-api", cloud.url], { ...env, PATH: emptyPath });
+			assert.equal(missing.code, 1, missing.output);
+			assert.match(missing.output, /orange deploy needs Docker to build the image\. Install Docker, or pass --build <id>/);
+			assert.doesNotMatch(missing.output, /Looks like a bug/);
+		} finally {
+			await rm(emptyPath, { force: true, recursive: true });
+		}
+		const daemonDown = `echo 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?' >&2; exit 1`;
+		await withFakeDocker(async (PATH) => {
+			const stopped = await orangeDeploy(project, ["--cloud-api", cloud.url, "--json"], { ...env, PATH });
+			assert.equal(stopped.code, 1, stopped.output);
+			assert.deepEqual(jsonLines(stopped.stdout).at(-1), {
+				message:
+					"orange deploy can't reach the Docker daemon: Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running? Start Docker, or pass --build <id> to roll out a build that exists.",
+				type: "failure",
+			});
+			assert.doesNotMatch(stopped.stderr, /Looks like a bug/);
+		}, daemonDown);
+		assert.ok(!cloud.requests.some((request) => request.startsWith("POST ") || request === "PUT /upload"), cloud.requests.join("\n"));
+		assert.ok(!existsSync(marker), "the custom build never ran");
+		assert.ok(!existsSync(deployDirectory(project)), "nothing was built");
 	});
 });
 
@@ -427,4 +549,44 @@ test("--outdir refuses a directory that holds files orange deploy did not write"
 		assert.equal(await readFile(join(outdir, "notes.txt"), "utf8"), "keep me");
 		assert.ok(!existsSync(join(outdir, "Dockerfile")));
 	});
+});
+
+// A program that runs the CLI in its own process, such as a release tool, changes the environment
+// between commands.
+test("two orange deploy runs in one process each use the cluster and token that the environment holds when it starts", async () => {
+	const staging = await startRivetCloudDouble({ builds: { bld_ready: "ready" }, cluster: "staging", regions: ["iad"], token: "staging-token" });
+	const production = await startRivetCloudDouble({ builds: { bld_ready: "ready" }, cluster: "production", regions: ["iad"], token: "production-token" });
+	const project = await copyProject(join(repositoryRoot, "examples", "hello-durable-object"));
+	try {
+		const targets = [
+			["staging", "staging-token", staging.url],
+			["production", "production-token", production.url],
+		];
+		const script = join(project.directory, "release.mts");
+		await writeFile(
+			script,
+			`import { runOrange } from ${JSON.stringify(pathToFileURL(cliEntrypoint).href)};
+const io = { error: () => {}, log: () => {} };
+const codes = [];
+for (const [cluster, token, cloudApi] of ${JSON.stringify(targets)}) {
+  process.env.RIVET_CLUSTER = cluster;
+  process.env.RIVET_CLOUD_TOKEN = token;
+  codes.push(await runOrange(["deploy", "--config", ${JSON.stringify(join(project.directory, "wrangler.jsonc"))}, "--build", "bld_ready", "--cloud-api", cloudApi], io));
+}
+console.log(JSON.stringify(codes));
+process.exit(0);
+`,
+			{ flag: "wx" },
+		);
+		const { stdout } = await execFileAsync(process.execPath, ["--import", import.meta.resolve("tsx"), script], {
+			cwd: project.directory,
+			env: cleanEnvironment(),
+		});
+		assert.equal(stdout.trim(), "[0,0]");
+		assert.equal(staging.pools.get("iad/default")?.build_id, "bld_ready");
+		assert.equal(production.pools.get("iad/default")?.build_id, "bld_ready");
+	} finally {
+		await Promise.all([staging.close(), production.close()]);
+		await project.dispose();
+	}
 });
