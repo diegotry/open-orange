@@ -1534,6 +1534,17 @@ export function hasWranglerUpdateCheckStarted(): boolean {
 	return wranglerUpdateCheckStarted;
 }
 
+let quietUpdateHint = false;
+
+/**
+ * Keeps the hint of Wrangler's update check off standard output, which may carry JSON Lines, by
+ * setting WRANGLER_LOG for the rest of the process. Only the CLI calls this: a program that uses
+ * Orange as a library keeps its own WRANGLER_LOG.
+ */
+export function quietWranglerUpdateHint(): void {
+	quietUpdateHint = true;
+}
+
 // Wrangler accepts unknown config fields and only logs a warning, so a typo such
 // as `kv_namespace` silently drops a binding. `unstable_readConfig` does not
 // return its diagnostics, so Orange captures the rendered warnings for the one
@@ -1562,9 +1573,8 @@ function readConfigRejectingUnknownFields(
 	}
 	const unknownFields = parseUnknownFieldWarnings(captured.join("\n"));
 	if (unknownFields.length === 0) return { ignoredFields: [], value };
-	// Unknown fields also start Wrangler's npm update check, which logs a hint
-	// later. Keep that hint off standard output, which may carry JSON Lines.
-	process.env.WRANGLER_LOG = "error";
+	// Unknown fields also start Wrangler's npm update check, which logs a hint later.
+	if (quietUpdateHint) process.env.WRANGLER_LOG = "error";
 	wranglerUpdateCheckStarted = true;
 	const { rawConfig } = wrangler.experimental_readRawConfig(args);
 	const refused: string[] = [];

@@ -5,13 +5,9 @@ import * as Layer from "effect/Layer";
 
 import { runCommand } from "../cli/run-command.js";
 import { createTheme, type Theme } from "../cli/theme.js";
-import { deploy, type DeployOptions, formatBytes } from "../deploy/deploy.js";
-import { credentialsLayer } from "../services/credentials.js";
+import { deploy, deployLiveLayer, type DeployOptions, formatBytes } from "../deploy/deploy.js";
 import { UsageError } from "../services/errors.js";
-import { dockerImageBuilderLayer } from "../services/image-builder.js";
 import { type HumanLine, humanOutputLayer, jsonOutputLayer, type OutputEvent, type OutputIo } from "../services/output.js";
-import { rivetCloudLayer } from "../services/rivet-cloud.js";
-import { wranglerConfigLayer } from "../services/worker-config.js";
 
 export { renderDeployHelp } from "./deploy-help.js";
 
@@ -36,9 +32,6 @@ const deployOptions = {
 	token: { type: "string" },
 	var: { multiple: true, type: "string" },
 } as const;
-
-/** The services a deploy runs on: the Rivet Cloud API, Docker on PATH, and the Wrangler configuration. */
-export const deployLiveLayer = Layer.mergeAll(credentialsLayer, rivetCloudLayer, wranglerConfigLayer, dockerImageBuilderLayer);
 
 function parseDeployArguments(args: readonly string[]): Effect.Effect<DeployOptions, UsageError> {
 	return Effect.gen(function* () {
@@ -83,7 +76,8 @@ export async function runDeployCommand(args: readonly string[], io: OutputIo): P
 	// Read before parsing, so invalid arguments are a JSON `failure` event too.
 	const json = args.includes("--json");
 	const output = json ? jsonOutputLayer(io) : humanOutputLayer(io, createTheme(process.stderr), renderDeployEvent(createTheme(process.stdout)));
-	const program = Effect.flatMap(parseDeployArguments(args), deploy);
+	// The CLI keeps its paths relative to the shell, and its build context in `.open-orange/deploy`.
+	const program = Effect.flatMap(parseDeployArguments(args), (options) => deploy({ ...options, cwd: process.cwd() }, "project"));
 	return await runCommand(program, Layer.merge(deployLiveLayer, output), { usageHint: "Run orange deploy --help." });
 }
 

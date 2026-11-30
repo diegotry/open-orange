@@ -18,6 +18,7 @@ import { createRivetCloudClient } from "./rivet-cloud-api.js";
 // https://github.com/rivet-dev/actors/blob/587132c26994d9358b1ed1633641f023cb8f3942/engine/packages/cli/src/credentials.rs#L1-L97
 // https://github.com/rivet-dev/actors/blob/587132c26994d9358b1ed1633641f023cb8f3942/engine/packages/cli/src/target.rs#L1-L336
 
+/** @internal */
 export { defaultCloudApi } from "./cloud-api-url.js";
 
 const clientId = "rivet-cli";
@@ -193,6 +194,7 @@ function fixedAuth(token: string, description: string): CloudAuth {
 /**
  * Finds credentials in order: the flag, RIVET_CLOUD_TOKEN, the login session for this API, then the
  * legacy token in ~/.rivet/credentials.
+ * @internal
  */
 export async function resolveCloudAuth(
 	flag: string | undefined,
@@ -228,12 +230,12 @@ export async function resolveCloudAuth(
 	};
 }
 
-/** The Cloud API: the --cloud-api flag, else Rivet Cloud. */
+/** The Cloud API: the --cloud-api flag, else Rivet Cloud. @internal */
 export function cloudApiUrl(flag?: string): string {
 	return flag ?? defaultCloudApi;
 }
 
-/** RIVET_CLUSTER, RIVET_ORG, and RIVET_CLOUD_TOKEN. */
+/** RIVET_CLUSTER, RIVET_ORG, and RIVET_CLOUD_TOKEN. @internal */
 export interface ClusterEnvironment {
 	readonly cluster?: string | undefined;
 	readonly org?: string | undefined;
@@ -250,16 +252,17 @@ export interface ClusterTarget {
 /**
  * The cluster that a command acts on, and the credentials for it. Each flag comes first, then its
  * variable, then the link and `orange login`.
+ * @internal
  */
 export async function resolveClusterTarget(
-	flags: { cloudApi?: string | undefined; cluster?: string | undefined; org?: string | undefined; token?: string | undefined } = {},
+	flags: { cloudApi?: string | undefined; cluster?: string | undefined; cwd?: string | undefined; org?: string | undefined; token?: string | undefined } = {},
 	environment: ClusterEnvironment = {
 		cluster: process.env.RIVET_CLUSTER,
 		org: process.env.RIVET_ORG,
 		token: process.env.RIVET_CLOUD_TOKEN,
 	},
 ): Promise<ClusterTarget> {
-	const link = findLink();
+	const link = findLink(flags.cwd);
 	const apiUrl = cloudApiUrl(flags.cloudApi);
 	const namedCluster = flags.cluster ?? (environment.cluster || undefined);
 	// A link's organization belongs to its cluster, so it does not apply to any other cluster.
@@ -342,6 +345,7 @@ async function login(apiUrl: string, useBrowser: boolean, io: AccountIo): Promis
 	}
 }
 
+/** @internal */
 export interface LinkedTarget {
 	readonly cluster?: string;
 	readonly org?: string;
@@ -350,7 +354,7 @@ export interface LinkedTarget {
 
 const linkPath = (directory: string): string => join(directory, ".rivet", "project.json");
 
-/** The nearest `.rivet/project.json` at or above the current directory. */
+/** The nearest `.rivet/project.json` at or above the current directory. @internal */
 export function findLink(from: string = process.cwd()): LinkedTarget | undefined {
 	for (let directory = from; ; directory = dirname(directory)) {
 		const path = linkPath(directory);
@@ -367,11 +371,13 @@ export function findLink(from: string = process.cwd()): LinkedTarget | undefined
 	}
 }
 
+/** @internal */
 export interface AccountIo {
 	error(message: string): void;
 	log(message: string): void;
 }
 
+/** @internal */
 export function renderAccountHelp(command: string): string {
 	const shared = "  --cloud-api <url>   Rivet Cloud API. Default https://cloud-api.rivet.dev.";
 	switch (command) {
@@ -388,7 +394,7 @@ export function renderAccountHelp(command: string): string {
 	}
 }
 
-/** Runs `login`, `logout`, `whoami`, `link`, or `unlink`. */
+/** Runs `login`, `logout`, `whoami`, `link`, or `unlink`. @internal */
 export async function runAccountCommand(args: readonly string[], io: AccountIo): Promise<number> {
 	try {
 		const [command = "", ...rest] = args;

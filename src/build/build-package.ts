@@ -1,9 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { chmod, copyFile, lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { build, type Plugin } from "esbuild";
+import ts from "typescript";
 
 import { imageLockfile } from "./image-lockfile.js";
 import {
@@ -77,7 +78,42 @@ export async function buildWorkerLoaderVmBundle(
 	);
 }
 
-// The CLI files of the last build in an output directory, so the next build removes only those.
+// The declarations of the library entry, `src/index.ts`, under `<directory>/src/index.d.ts`. Only
+// the files that it reaches are written, so the package holds no declarations of the CLI. Returns
+// the paths it wrote.
+async function emitLibraryTypes(directory: string): Promise<string[]> {
+	const configPath = resolve("tsconfig.lib.json");
+	const config = ts.getParsedCommandLineOfConfigFile(configPath, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} });
+	if (config === undefined || config.errors.length > 0) throw new Error(`Couldn't read ${configPath}`);
+	const emitted = new Map<string, string>();
+	const program = ts.createProgram({ options: { ...config.options, outDir: directory }, rootNames: config.fileNames });
+	const result = program.emit(undefined, (path, text) => emitted.set(resolve(path), text), undefined, true);
+	const diagnostics = [...ts.getPreEmitDiagnostics(program), ...result.diagnostics];
+	if (diagnostics.length > 0) {
+		throw new Error(ts.formatDiagnostics(diagnostics, { getCanonicalFileName: (name) => name, getCurrentDirectory: () => process.cwd(), getNewLine: () => "\n" }));
+	}
+	const reached = new Set<string>();
+	const pending = [resolve(directory, "src", "index.d.ts")];
+	for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
+		if (reached.has(path)) continue;
+		const text = emitted.get(path);
+		if (text === undefined) throw new Error(`The library declarations import ${relative(directory, path)}, which TypeScript did not emit`);
+		reached.add(path);
+		// TypeScript's own scanner, so an import in a comment does not count.
+		const { importedFiles, referencedFiles } = ts.preProcessFile(text, true, true);
+		for (const { fileName } of [...importedFiles, ...referencedFiles]) {
+			if (fileName.startsWith(".")) pending.push(resolve(dirname(path), posix.normalize(fileName).replace(/\.js$/, ".d.ts")));
+		}
+	}
+	for (const path of reached) {
+		await mkdir(dirname(path), { recursive: true });
+		await writeFile(path, emitted.get(path) ?? "");
+	}
+	return [...reached];
+}
+
+// The files that the last build wrote next to its entries: the CLI and library chunks and the
+// library declarations. The next build removes only those it no longer writes.
 const cliFilesManifest = "cli-files.json";
 
 async function previousCliFiles(manifestPath: string): Promise<string[]> {
@@ -87,8 +123,12 @@ async function previousCliFiles(manifestPath: string): Promise<string[]> {
 	} catch {
 		return [];
 	}
-	// Only names directly in the output directory, as the CLI build writes them.
-	return Array.isArray(parsed) ? parsed.filter((file): file is string => typeof file === "string" && /^[^/\\]+\.js$/.test(file)) : [];
+	// Only chunks directly in the output directory and declarations under `types/`, as the build
+	// writes them.
+	const written = /^(?:[^/\\]+\.js|types\/(?:[^/\\]+\/)*[^/\\]+\.d\.ts)$/;
+	return Array.isArray(parsed)
+		? parsed.filter((file): file is string => typeof file === "string" && written.test(file) && !file.split("/").includes(".."))
+		: [];
 }
 
 // Writes a new file next to `path`, then renames it over `path`. A rename replaces a link at `path`
@@ -109,15 +149,15 @@ export async function buildPackage(directory = "dist"): Promise<void> {
 	const cliOutput = join(outputDirectory, "bin.js");
 	await mkdir(join(outputDirectory, "runtime"), { recursive: true });
 	await mkdir(join(outputDirectory, "image"), { recursive: true });
-	const [cli] = await Promise.all([
+	const [cli, , , declarations] = await Promise.all([
 		// Each command loads its module when it runs, so `orange --version` and `--help` stay fast.
 		// The chunks sit next to bin.js, because modules find `runtime/` and `d1-cloudflare-worker.js`
 		// relative to their own URL.
+		// `src/bin.ts` starts with `#!/usr/bin/env node`, which esbuild keeps in `bin.js` only.
 		build({
-			banner: { js: "#!/usr/bin/env node" },
 			bundle: true,
 			chunkNames: "[name]-[hash]",
-			entryPoints: { bin: resolve("src/bin.ts") },
+			entryPoints: { bin: resolve("src/bin.ts"), index: resolve("src/index.ts") },
 			format: "esm",
 			legalComments: "none",
 			logLevel: "silent",
@@ -153,6 +193,7 @@ export async function buildPackage(directory = "dist"): Promise<void> {
 			target: "node24",
 		}),
 		buildWorkerLoaderVmBundle(join(outputDirectory, "runtime", "worker-loader-vm")),
+		emitLibraryTypes(join(outputDirectory, "types")),
 		writeFile(
 			join(outputDirectory, "image", "pnpm-lock.yaml"),
 			imageLockfile(await readFile(resolve("pnpm-lock.yaml"), "utf8")),
@@ -160,7 +201,9 @@ export async function buildPackage(directory = "dist"): Promise<void> {
 	]);
 	// A chunk of an earlier build would otherwise ship in the package. Only files that the previous
 	// build recorded go, so files that someone else put in the directory stay.
-	const cliFiles = Object.keys(cli.metafile.outputs).map((path) => relative(outputDirectory, resolve(path)));
+	const cliFiles = [...Object.keys(cli.metafile.outputs), ...declarations].map((path) =>
+		relative(outputDirectory, resolve(path)).split(sep).join("/"),
+	);
 	const manifestPath = join(outputDirectory, cliFilesManifest);
 	// Read and written only as a file of this directory, never through a link to another file.
 	if ((await lstat(manifestPath).catch(() => undefined))?.isSymbolicLink() === true) {

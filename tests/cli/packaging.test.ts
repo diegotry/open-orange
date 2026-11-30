@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import {
 	mkdir,
 	mkdtemp,
@@ -9,13 +10,14 @@ import {
 } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import test from "node:test";
+import { dirname, join } from "node:path";
+import test, { after } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 
 import { PINNED_RIVETKIT_VERSION } from "../../packages/runtime-node/src/internal/rivetkit-build.js";
 import { isRecord, stopProjectEngines, waitFor } from "../harness/orange-dev.js";
+import { startRivetCloudDouble } from "../harness/rivet-cloud-double.js";
 
 const execFileAsync = promisify(execFile);
 const repositoryRoot = new URL("../../", import.meta.url).pathname;
@@ -332,13 +334,66 @@ async function waitForAlarm(origin: string): Promise<void> {
 	);
 }
 
+// Packs Orange with `npm pack` and installs the tarball once, for every test in this file. The
+// directory is removed after the tests, also when the pack or the install failed.
+let packedDirectory: string | undefined;
+let packedInstall: Promise<{ directory: string; installDirectory: string }> | undefined;
+
+function installPackedOrange(): Promise<{ directory: string; installDirectory: string }> {
+	packedInstall ??= (async () => {
+		const directory = await mkdtemp(join(tmpdir(), "open-orange-package-"));
+		packedDirectory = directory;
+		const packDirectory = join(directory, "pack");
+		const installDirectory = join(directory, "install");
+		await mkdir(installDirectory, { recursive: true });
+		await writeFile(
+			join(installDirectory, "package.json"),
+			'{"name":"open-orange-install-test","private":true}',
+			"utf8",
+		);
+		await mkdir(packDirectory, { recursive: true });
+		const { stdout: packOutput } = await execFileAsync(
+			process.platform === "win32" ? "npm.cmd" : "npm",
+			["pack", "--json", "--silent", "--pack-destination", packDirectory],
+			{ cwd: repositoryRoot, maxBuffer: 4 * 1024 * 1024 },
+		);
+		const tarballPath = join(
+			packDirectory,
+			packedFilename(packManifest(packOutput)),
+		);
+		await execFileAsync(
+			process.platform === "win32" ? "npm.cmd" : "npm",
+			[
+				"install",
+				"--no-audit",
+				"--no-fund",
+				"--save-exact",
+				tarballPath,
+				// Only the consumer that uses node:fs declares Node's types, as such a program would.
+				`@types/node@${devDependencyVersion("@types/node")}`,
+			],
+			{ cwd: installDirectory, maxBuffer: 4 * 1024 * 1024 },
+		);
+		return { directory, installDirectory };
+	})();
+	return packedInstall;
+}
+
+after(async () => {
+	if (packedDirectory !== undefined) await rm(packedDirectory, { force: true, recursive: true });
+});
+
+function devDependencyVersion(name: string): string {
+	const manifest: unknown = JSON.parse(readFileSync(join(repositoryRoot, "package.json"), "utf8"));
+	const version: unknown = isRecord(manifest) && isRecord(manifest.devDependencies) ? manifest.devDependencies[name] : undefined;
+	if (typeof version !== "string") throw new Error(`package.json has no devDependency ${name}`);
+	return version;
+}
+
 test("installs both packed CLI aliases and runs Durable Object smoke tests", async () => {
-	const directory = await mkdtemp(join(tmpdir(), "open-orange-package-"));
-	const packDirectory = join(directory, "pack");
-	const installDirectory = join(directory, "install");
-	const projectDirectory = join(directory, "project");
+	const { installDirectory } = await installPackedOrange();
+	const projectDirectory = await mkdtemp(join(tmpdir(), "open-orange-package-project-"));
 	try {
-		await mkdir(projectDirectory, { recursive: true });
 		await writeFile(
 			join(projectDirectory, "worker.ts"),
 			`import { DurableObject } from "cloudflare:workers";
@@ -442,33 +497,6 @@ export default {
 			),
 			"utf8",
 		);
-		await mkdir(installDirectory, { recursive: true });
-		await writeFile(
-			join(installDirectory, "package.json"),
-			'{"name":"open-orange-install-test","private":true}',
-			"utf8",
-		);
-		await mkdir(packDirectory, { recursive: true });
-		const { stdout: packOutput } = await execFileAsync(
-			process.platform === "win32" ? "npm.cmd" : "npm",
-			["pack", "--json", "--silent", "--pack-destination", packDirectory],
-			{ cwd: repositoryRoot, maxBuffer: 4 * 1024 * 1024 },
-		);
-		const tarballPath = join(
-			packDirectory,
-			packedFilename(packManifest(packOutput)),
-		);
-		await execFileAsync(
-			process.platform === "win32" ? "npm.cmd" : "npm",
-			[
-				"install",
-				"--no-audit",
-				"--no-fund",
-				"--save-exact",
-				tarballPath,
-			],
-			{ cwd: installDirectory, maxBuffer: 4 * 1024 * 1024 },
-		);
 		const packageManifest = await readFile(
 			join(installDirectory, "node_modules/open-orange/package.json"),
 			"utf8",
@@ -560,6 +588,154 @@ export default {
 		await runPackedDev(binaryPath("open-orange"), configPath);
 	} finally {
 		await stopProjectEngines(projectDirectory);
-		await rm(directory, { force: true, recursive: true });
+		await rm(projectDirectory, { force: true, recursive: true });
+	}
+});
+
+// Programs that use Orange as a library, as a company's deploy tooling would. Each one checks its
+// types against the packed declarations, then runs. The first declares no Node.js types, so the
+// declarations must not need them.
+const libraryConsumer = `import { deploy, RivetCloudError, runOrange, type DeployEvent, type DeployResult } from "open-orange";
+
+declare const process: { readonly env: Readonly<Record<string, string | undefined>> };
+
+const options = {
+  build: "bld_ready",
+  cloudApi: process.env.CLOUD_API,
+  cluster: "acme",
+  configPath: process.env.CONFIG_PATH,
+};
+const events: DeployEvent["type"][] = [];
+const result: DeployResult = await deploy({ ...options, onEvent: (event) => { events.push(event.type); }, token: "cloud-token" });
+if (result.type !== "deployed") throw new Error(\`expected a deploy, got \${result.type}\`);
+const buildId: string = result.buildId;
+
+let rejected: unknown;
+try {
+  await deploy({ ...options, token: "wrong-token" });
+} catch (error) {
+  rejected = error;
+}
+const failure = rejected instanceof RivetCloudError ? { message: rejected.message, status: rejected.status, tag: rejected._tag } : String(rejected);
+
+const printed: string[] = [];
+const code = await runOrange(["--version"], { error: (message) => printed.push(message), log: (message) => printed.push(message) });
+console.log(JSON.stringify({ buildId, events, failure, url: result.url, version: { code, printed } }));
+`;
+
+// An Effect program that builds images elsewhere, such as on a remote builder, and replaces
+// Orange's \`ImageBuilder\`. Its image is the artifact that Orange uploads.
+const effectConsumer = `import { writeFile } from "node:fs/promises";
+
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { deployEffect, deployLiveLayer, type DeployEvent, eventOutputLayer, ImageBuilder } from "open-orange";
+
+const built: string[] = [];
+const remoteBuilder = Layer.succeed(
+  ImageBuilder,
+  ImageBuilder.of({
+    build: ({ reference }) => Effect.sync(() => { built.push(reference); }),
+    preflight: () => Effect.void,
+    save: (_reference, tarballPath) => Effect.promise(() => writeFile(tarballPath, process.env.ARTIFACT ?? "")),
+  }),
+);
+const target = { cloudApi: process.env.CLOUD_API, cluster: "acme", configPath: process.env.CONFIG_PATH, token: "cloud-token" };
+const events: DeployEvent["type"][] = [];
+const deployed = await deployEffect({ ...target, tag: "v1" }).pipe(
+  Effect.provide(remoteBuilder),
+  Effect.provide(Layer.merge(deployLiveLayer, eventOutputLayer((event) => { events.push(event.type); }))),
+  Effect.runPromise,
+);
+const plan = await deployEffect({ ...target, dryRun: true }).pipe(Effect.provide(Layer.merge(deployLiveLayer, eventOutputLayer())), Effect.runPromise);
+console.log(JSON.stringify({ built, deployed, events, plan }));
+`;
+
+// Type-checks one consumer as its own project would: strict, Node's ESM resolution, and the
+// declarations of every package checked too.
+async function typecheck(installDirectory: string, script: string, types: readonly string[]): Promise<void> {
+	const config = join(installDirectory, `tsconfig.${script}.json`);
+	await writeFile(
+		config,
+		JSON.stringify({
+			compilerOptions: { module: "nodenext", moduleResolution: "nodenext", noEmit: true, skipLibCheck: false, strict: true, target: "esnext", types },
+			files: [script],
+		}),
+	);
+	await execFileAsync(process.execPath, [join(repositoryRoot, "node_modules", "typescript", "bin", "tsc"), "-p", config], { cwd: installDirectory }).catch(
+		(error: { stdout?: string }) => assert.fail(`${script} does not type-check against the packed declarations:\n${error.stdout ?? String(error)}`),
+	);
+}
+
+async function readCloud(cloudUrl: string, path: string): Promise<unknown> {
+	const response = await fetch(`${cloudUrl}/v2/clusters/acme${path}`, { headers: { authorization: "Bearer cloud-token" } });
+	assert.equal(response.status, 200, path);
+	return await response.json();
+}
+
+test("programs that import the packed package deploy with typed results and errors, with Orange's services or their own", async () => {
+	const { installDirectory } = await installPackedOrange();
+	const cloud = await startRivetCloudDouble({ builds: { bld_ready: "ready" }, cluster: "acme", regions: ["iad"], token: "cloud-token" });
+	const projectDirectory = await mkdtemp(join(tmpdir(), "open-orange-library-project-"));
+	let dryRunContext: string | undefined;
+	try {
+		await writeFile(join(projectDirectory, "worker.js"), "export default { fetch: () => new Response(\"ok\") };\n");
+		await writeFile(
+			join(projectDirectory, "wrangler.jsonc"),
+			JSON.stringify({ compatibility_date: "2026-09-03", main: "./worker.js", name: "library-deploy" }),
+		);
+		await writeFile(join(installDirectory, "deploy.mts"), libraryConsumer);
+		await writeFile(join(installDirectory, "effect.mts"), effectConsumer);
+		await typecheck(installDirectory, "deploy.mts", []);
+		await typecheck(installDirectory, "effect.mts", ["node"]);
+		// The developer's shell must not choose the cluster or token.
+		const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("RIVET_")));
+		const run = async (script: string, extra: NodeJS.ProcessEnv = {}): Promise<unknown> => {
+			const { stdout } = await execFileAsync(process.execPath, ["--experimental-strip-types", script], {
+				cwd: installDirectory,
+				env: { ...env, CLOUD_API: cloud.url, CONFIG_PATH: join(projectDirectory, "wrangler.jsonc"), ...extra },
+			});
+			return JSON.parse(stdout);
+		};
+
+		const { failure, version, ...deployed } = (await run("deploy.mts")) as {
+			failure: { message: string; status: number; tag: string };
+			version: { code: number; printed: string[] };
+		};
+		assert.deepEqual(deployed, {
+			buildId: "bld_ready",
+			events: ["start", "rollout", "deployed"],
+			url: "https://default.iad.acme.rivet.test",
+		});
+		assert.equal(failure.tag, "RivetCloudError");
+		assert.equal(failure.status, 401);
+		assert.match(failure.message, /Rivet Cloud rejected the token/);
+		const { version: packedVersion } = JSON.parse(await readFile(join(installDirectory, "node_modules/open-orange/package.json"), "utf8")) as { version: string };
+		assert.deepEqual(version, { code: 0, printed: [packedVersion] });
+
+		const artifact = "image built by a remote builder";
+		const effect = (await run("effect.mts", { ARTIFACT: artifact })) as {
+			built: string[];
+			deployed: { buildId: string; reference: string; type: string };
+			events: string[];
+			plan: { dockerfile?: string; type: string };
+		};
+		assert.deepEqual(effect.built, ["library-deploy:v1"]);
+		assert.deepEqual(effect.events, ["start", "image_build", "upload", "prepare", "build_ready", "rollout", "deployed"]);
+		assert.equal(effect.deployed.reference, "library-deploy:v1");
+		assert.deepEqual(cloud.uploads.map(({ bytes, matchesBuild }) => ({ bytes, matchesBuild })), [{ bytes: artifact.length, matchesBuild: true }]);
+		// Rivet Cloud holds the uploaded build, and the pool runs it.
+		const build = (await readCloud(cloud.url, `/builds/${effect.deployed.buildId}`)) as { image: string; status: string };
+		assert.deepEqual({ image: build.image, status: build.status }, { image: "library-deploy:v1", status: "ready" });
+		const pool = (await readCloud(cloud.url, "/regions/iad/runner-pools/default")) as { build_id: string };
+		assert.equal(pool.build_id, effect.deployed.buildId);
+
+		assert.equal(effect.plan.type, "dry_run");
+		dryRunContext = dirname(effect.plan.dockerfile ?? "");
+		assert.ok(existsSync(effect.plan.dockerfile ?? ""), "the dry run wrote its Dockerfile");
+	} finally {
+		await cloud.close();
+		await rm(projectDirectory, { force: true, recursive: true });
+		if (dryRunContext !== undefined) await rm(dryRunContext, { force: true, recursive: true });
 	}
 });

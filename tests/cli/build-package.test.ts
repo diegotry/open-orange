@@ -80,10 +80,13 @@ process.stdout.write(JSON.stringify(names));`,
 describe("packaged node: modules", () => {
 	let outputDirectory: string;
 	const userScript = "export const mine = 1;\n";
+	const userTypes = "export declare const mine: number;\n";
 
 	before(async () => {
 		outputDirectory = await mkdtemp(join(tmpdir(), "open-orange-package-"));
 		await writeFile(join(outputDirectory, "my-script.js"), userScript);
+		await mkdir(join(outputDirectory, "types"));
+		await writeFile(join(outputDirectory, "types", "consumer.d.ts"), userTypes);
 		// As `pnpm build <directory>` from the repository root, with a relative path.
 		await buildPackage(relative(process.cwd(), outputDirectory));
 	});
@@ -95,6 +98,7 @@ describe("packaged node: modules", () => {
 	it("when the output directory holds a file the build did not write, the build keeps it, and every module the CLI imports exists", async () => {
 		await init;
 		assert.equal(await readFile(join(outputDirectory, "my-script.js"), "utf8"), userScript);
+		assert.equal(await readFile(join(outputDirectory, "types", "consumer.d.ts"), "utf8"), userTypes);
 		const missing: string[] = [];
 		const pending = [join(outputDirectory, "bin.js")];
 		const seen = new Set<string>();
@@ -111,6 +115,16 @@ describe("packaged node: modules", () => {
 		}
 		assert.deepEqual(missing, []);
 		assert.ok(seen.size > 2, "the CLI loads its commands from chunks");
+	});
+
+	it("only the CLI entry starts with a #! line, so the library entry and the chunks import as plain modules", async () => {
+		const built = (await readdir(outputDirectory)).filter((file) => file.endsWith(".js") && file !== "my-script.js");
+		assert.ok(built.includes("index.js"), built.join(", "));
+		const executable: string[] = [];
+		for (const file of built) {
+			if ((await readFile(join(outputDirectory, file), "utf8")).startsWith("#!")) executable.push(file);
+		}
+		assert.deepEqual(executable, ["bin.js"]);
 	});
 
 	it("when a Worker imports any stock export of a shimmed node: module from the built package, the export exists", async () => {

@@ -13,7 +13,8 @@ or exits the process itself. The CLI picks the output format and the exit code.
 
 | Path | Owns |
 | --- | --- |
-| `src/bin.ts` | The command table, the landing screen, root help, and the process exit. |
+| `src/bin.ts` | The process: runs `runOrange` with `process.argv`, the issue-report line, and the exit. |
+| `src/cli/run-orange.ts` | `runOrange`: the command table, the landing screen, and root help. Importing it runs nothing. |
 | `src/services/credentials.ts` | `Credentials`: which cluster, organization, Cloud API, and token a command acts with. |
 | `src/services/rivet-cloud.ts` | `RivetCloud`: the Rivet Cloud API client, its retries, and the image upload. |
 | `src/services/worker-config.ts` | `WorkerConfig`: the Worker's resolved configuration. |
@@ -22,6 +23,7 @@ or exits the process itself. The CLI picks the output format and the exit code.
 | `src/services/errors.ts` | The typed errors and the exit code of each. |
 | `src/deploy/deploy.ts` | The deploy program: options in, events out, a result or a typed error. |
 | `src/commands/deploy.ts` | `orange deploy`: arguments to options, help, and the human renderer of deploy events. |
+| `src/index.ts` | The library entry. |
 
 Services use `Context.Service` and `Layer`, and their methods use `Effect.fn("Service.method")`.
 
@@ -45,7 +47,7 @@ Services use `Context.Service` and `Layer`, and their methods use `Effect.fn("Se
 
 ## Command table
 
-`src/bin.ts` holds one table of `{ name, orangeOnly, help, run }`. `name` is a command path, such as
+`src/cli/run-orange.ts` holds one table of `{ name, orangeOnly, help, run }`. `name` is a command path, such as
 `deploy` or `d1 migrations apply`. An `orangeOnly` command is found by its first argument; any
 other is found through the generated Wrangler registry (`src/command-registry.ts`), so a command
 without `help` prints Wrangler's help, as the conformance check requires. Arguments stay on
@@ -92,6 +94,46 @@ message. With `--json` that message is on stdout, so `runCommand` records it for
 an Orange or Rivet Cloud bug, such as an HTTP 5xx or a build that failed with a platform fault,
 and keeps the issue-report line of `src/cli/issue-report.ts`. Values from the flag and
 environment checks (`--var`, `--secret`, `--secrets-file`) are `DeployError`, exit 1, as before.
+
+## Library
+
+`package.json` `exports["."]` is `src/index.ts`, built to `dist/index.js` with its declarations
+in `dist/types`. The `bin` entries do not change. `docs/sdk.mdx` is the user guide. The surface:
+
+| Export | What it is |
+| --- | --- |
+| `deploy`, `build`, `rollout` | Promises of `DeployResult`, `BuildResult`, and `DeployedResult`. Each rejects with a typed error, or with the thrown error of a defect. `onEvent` receives each event. |
+| `deployEffect`, `buildEffect`, `rolloutEffect` | The same calls as Effects that need `DeployServices`. `rolloutEffect` needs no `ImageBuilder`. |
+| `deployLiveLayer` | Every service except `Output`. |
+| `eventOutputLayer(onEvent)` | `Output` that hands each event to a callback. |
+| `Credentials`, `RivetCloud`, `WorkerConfig`, `ImageBuilder`, `Output` | The service tags, so a caller can replace one, such as a remote image builder. |
+| `UsageError`, `CredentialsError`, `WorkerConfigError`, `DockerError`, `RivetCloudError`, `DeployError` | The typed errors. Each is an `Error` with a `_tag`. |
+| `runOrange(args, io?)` | The CLI in-process, as `open-orange` 1.0.8 exported it from `dist/bin.js`. |
+
+- The options have the fields of the `orange deploy` flags, so `vars` takes `NAME:value` strings
+  as `--var` does. `deploy` is `build` and then `rollout`, on one set of internals in
+  `src/deploy/deploy.ts`.
+- `cwd` is per call: relative paths and the `.rivet/project.json` link are found from it. Its
+  default is the directory of `configPath`, so a tool deploys each Worker to the cluster linked
+  in that Worker's project. The CLI passes the shell's directory. Without `configPath`, both
+  find the configuration with one function that mirrors the pinned Wrangler: the nearest
+  `wrangler.json` in `cwd` or a parent, else `wrangler.jsonc`, else `wrangler.toml`.
+- The image name and tag are checked only where an image is made (`build`, and `deploy`
+  without `build`), so `rollout` takes any ready build.
+- Each library call stages its build context in a new directory, removed after `docker image
+  save`, and the default tag ends in 4 random hex digits. So calls in one process can run at
+  once. Two running calls that pass the same `outdir` or `image:tag` refuse the second with a
+  `DeployError`. The CLI keeps `.open-orange/deploy` in the project.
+- A listener that throws or rejects never changes the result. Orange reports it with
+  `process.emitWarning` as an `OpenOrangeEventListenerWarning` with a fixed message and the
+  thrown value as `cause`.
+- Only the CLI sets `WRANGLER_LOG=error` to keep Wrangler's update hint off stdout
+  (`quietWranglerUpdateHint`). A library caller keeps its own `WRANGLER_LOG`.
+- The build emits declarations with the TypeScript API and keeps only the files that
+  `src/index.d.ts` reaches, found with `ts.preProcessFile`. They join `cli-files.json`, so a later
+  build removes only stale declarations and keeps other files in `types/`. CLI-only exports on that path are
+  `@internal`, and `stripInternal` drops them, so the declarations need no `@types/node`.
+- Only `dist/bin.js` starts with `#!/usr/bin/env node`, from `src/bin.ts`.
 
 ## Spans
 

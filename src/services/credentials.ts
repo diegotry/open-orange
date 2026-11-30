@@ -13,6 +13,8 @@ export type { CloudAuth, ClusterTarget } from "../commands/rivet-account.js";
 /** Values a caller passes, such as command-line flags. Each one wins over its variable and the link. */
 export interface CredentialsFlags {
 	readonly cloudApi?: string | undefined;
+	/** Where the `.rivet/project.json` link is looked up, upward. Default: the current directory. */
+	readonly cwd?: string | undefined;
 	readonly cluster?: string | undefined;
 	readonly org?: string | undefined;
 	readonly token?: string | undefined;

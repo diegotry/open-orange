@@ -26,12 +26,13 @@ export interface OutputShape {
 /** Where a command's events go: rendered for a person, printed as JSON Lines, or handed to a caller. */
 export class Output extends Context.Service<Output, OutputShape>()("open-orange/Output") {}
 
+/** @internal */
 export interface OutputIo {
 	error(message: string): void;
 	log(message: string): void;
 }
 
-/** One line of human output. Results go to stdout, and warnings and errors to stderr. */
+/** One line of human output. Results go to stdout, and warnings and errors to stderr. @internal */
 export interface HumanLine {
 	readonly stream: "stderr" | "stdout";
 	readonly text: string;
@@ -40,6 +41,7 @@ export interface HumanLine {
 /**
  * Renders events with `render`, and progress as a spinner on an interactive stderr. A line printed
  * while the spinner runs appears above it.
+ * @internal
  */
 export function humanOutputLayer(io: OutputIo, theme: Theme, render: (event: OutputEvent) => readonly HumanLine[]): Layer.Layer<Output> {
 	return Layer.sync(Output, () => {
@@ -68,12 +70,46 @@ export function humanOutputLayer(io: OutputIo, theme: Theme, render: (event: Out
 	});
 }
 
-/** Prints each event as one JSON object per line on stdout, as `orange doctor --json` does. */
+/** Prints each event as one JSON object per line on stdout, as `orange doctor --json` does. @internal */
 export function jsonOutputLayer(io: OutputIo): Layer.Layer<Output> {
 	return Layer.succeed(
 		Output,
 		Output.of({
 			emit: (event) => Effect.sync(() => io.log(JSON.stringify(event))),
+			progress: () => {},
+		}),
+	);
+}
+
+/** Receives each event of a deploy, build, or rollout. Orange does not wait for a returned promise. */
+export type DeployEventListener = (event: DeployEvent) => void | PromiseLike<void>;
+
+/**
+ * Hands each event of a running command to `onEvent`, for a program that calls Orange as a library.
+ * A listener that throws or rejects never changes the result: Orange reports it with
+ * `process.emitWarning`, as an `OpenOrangeEventListenerWarning` whose `cause` is the error.
+ */
+export function eventOutputLayer(onEvent: DeployEventListener = () => {}): Layer.Layer<Output> {
+	const report = (event: DeployEvent, error: unknown): void => {
+		// A fixed message: a thrown value need not convert to a string. `cause` holds it as thrown.
+		const warning = new Error(`onEvent failed on the ${event.type} event`, { cause: error });
+		warning.name = "OpenOrangeEventListenerWarning";
+		process.emitWarning(warning);
+	};
+	return Layer.succeed(
+		Output,
+		Output.of({
+			// A failure reaches the caller as the rejected or failed result instead.
+			emit: (event) =>
+				Effect.sync(() => {
+					if (event.type === "failure") return;
+					try {
+						const returned = onEvent(event);
+						if (returned !== undefined) Promise.resolve(returned).catch((error: unknown) => report(event, error));
+					} catch (error) {
+						report(event, error);
+					}
+				}),
 			progress: () => {},
 		}),
 	);

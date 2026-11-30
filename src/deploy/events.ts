@@ -15,6 +15,13 @@ export type DeployEvent =
 	| { readonly type: "rollout"; readonly pool: string; readonly buildId: string; readonly created: boolean }
 	| DeployResult;
 
+/** A build that `build` made and Rivet Cloud has prepared, ready for `rollout`. */
+export interface BuildResult {
+	readonly buildId: string;
+	/** `image:tag` of the build. */
+	readonly reference: string;
+}
+
 /** The result of a deploy: the pool runs the build, or a dry run wrote the build context. */
 export type DeployResult = DeployedResult | DryRunResult;
 

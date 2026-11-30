@@ -24,7 +24,14 @@
     "validate:examples": "tsx scripts/validate-example-manifests.ts",
     "typecheck": "tsc --noEmit && pnpm --filter ./packages/runtime-node typecheck"
   },
-  "exports": "./dist/bin.js",
+  "exports": {
+    ".": {
+      "types": "./dist/types/src/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "types": "./dist/types/src/index.d.ts",
   "files": [
     "dist",
     "README.md"

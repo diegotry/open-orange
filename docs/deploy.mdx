@@ -63,12 +63,12 @@ Run orange mcp to connect your coding agent to the Rivet MCP for cluster my-clus
 ```sh
 $ orange deploy
 Deploying hello-durable-object to cluster my-cluster, region <region>, pool default
-Building hello-durable-object:20261112-093000 for linux/amd64…
+Building hello-durable-object:20261112-093000-3f9a for linux/amd64…
 Uploading build <build-id> (427.8 MiB)…
 Preparing build <build-id>. This takes a few minutes…
 ✓ Build <build-id> ready
 Creating pool default with build <build-id>…
-✓ Deployed hello-durable-object:20261112-093000 to pool default in <region>
+✓ Deployed hello-durable-object:20261112-093000-3f9a to pool default in <region>
   Build   <build-id>
   URL     <pool URL>
 ```
@@ -122,7 +122,7 @@ for your Worker. It needs no sign-in.
 
 ```sh
 $ orange deploy --dry-run --outdir out
-$ docker build --platform linux/amd64 -f out/Dockerfile -t hello-durable-object:20261112-093000 out/context
+$ docker build --platform linux/amd64 -f out/Dockerfile -t hello-durable-object:20261112-093000-3f9a out/context
 ```
 
 Push the image to a registry that your servers can pull from.
@@ -151,7 +151,7 @@ endpoint, with its namespace and token.
 ```sh
 $ docker run --rm -p 8080:8080 \
   -e 'RIVET_ENDPOINT=https://<namespace>:<token>@<engine-host>' \
-  hello-durable-object:20261112-093000
+  hello-durable-object:20261112-093000-3f9a
 orange serve listening on http://0.0.0.0:8080
 ```
 
@@ -297,7 +297,7 @@ Docker's output and `build.command`'s output go to stderr. The last line is the 
 or the failure:
 
 ```json
-{"type":"deployed","reference":"hello-durable-object:20261112-093000","buildId":"<build-id>","cluster":"my-cluster","region":"<region>","pool":"default","url":"<pool URL>"}
+{"type":"deployed","reference":"hello-durable-object:20261112-093000-3f9a","buildId":"<build-id>","cluster":"my-cluster","region":"<region>","pool":"default","url":"<pool URL>"}
 {"type":"failure","message":"...","hint":"Run orange deploy --help."}
 ```
 
@@ -390,6 +390,11 @@ Orange refuses these before it builds or writes anything:
 `env.staging` block of the configuration. It does not set a variable. Orange
 rejects an `-e` value that contains `=`.
 
+#### Deploy from your own code
+
+To deploy from your own tooling with typed results and errors, use the SDK. See
+[Deploy from code](./sdk).
+
 #### Roll back
 
 Every deploy prints its build ID. To roll a pool back, pass an earlier build
@@ -422,12 +427,12 @@ two commands to run:
 
 ```text
 Self-host
-  docker build --platform linux/amd64 -f /home/me/hello-durable-object/out/Dockerfile -t hello-durable-object:20261112-093000 /home/me/hello-durable-object/out/context
-  docker run --rm -p 8080:8080 -e 'RIVET_ENDPOINT=https://<namespace>:<token>@<engine-host>' hello-durable-object:20261112-093000
+  docker build --platform linux/amd64 -f /home/me/hello-durable-object/out/Dockerfile -t hello-durable-object:20261112-093000-3f9a /home/me/hello-durable-object/out/context
+  docker run --rm -p 8080:8080 -e 'RIVET_ENDPOINT=https://<namespace>:<token>@<engine-host>' hello-durable-object:20261112-093000-3f9a
 ```
 
 The image name is the Worker's name, and the tag is the UTC time. Docker's last
-step tags the image `hello-durable-object:20261112-093000`.
+step tags the image `hello-durable-object:20261112-093000-3f9a`.
 
 `orange serve` also reads `RIVET_TOKEN` and `RIVET_NAMESPACE` when the
 endpoint URL does not carry them, and `RIVET_POOL`, which defaults to
@@ -452,7 +457,7 @@ reads the value from your shell.
 | `--cloud-api <url>` | Rivet Cloud API. Default: `https://cloud-api.rivet.dev`. |
 | `--build <id>` | Roll the pool out to a build that is `ready`. Orange builds and uploads nothing. |
 | `--image <name>` | Image name recorded on the build. Default: the Worker name. |
-| `--tag <tag>` | Image tag. Default: the UTC time, such as `20261028-213000`. |
+| `--tag <tag>` | Image tag. Default: the UTC time and 4 random hex digits, such as `20261028-213000-3f9a`. |
 | `--machine-type <type>` | Machine type of the pool's nodes, such as `e2-small`. The cluster's plan limits the types. |
 | `--node-count <count>` | Number of nodes in the pool. |
 | `--dry-run` | Write the build context and print the plan. Orange calls no API. |

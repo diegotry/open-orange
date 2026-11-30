@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { parseEnv } from "node:util";
 
 import { ExpectedFailure } from "../cli/issue-report.js";
@@ -48,6 +49,8 @@ export interface EnvironmentChange {
 }
 
 export interface EnvironmentFlags {
+	// The directory that a relative `secretsFiles` path is read from. Default: the current directory.
+	cwd?: string;
 	secrets: readonly string[];
 	secretsFiles: readonly string[];
 	vars: readonly string[];
@@ -89,7 +92,7 @@ export async function readEnvironmentChange(
 	}
 	const uploads = new Map<string, string>();
 	for (const path of flags.secretsFiles) {
-		for (const [name, value] of Object.entries(await readSecretsFile(path))) {
+		for (const [name, value] of Object.entries(await readSecretsFile(path, flags.cwd))) {
 			claim(name, path);
 			// As `rivet cluster secret set` refuses one without --allow-empty: an empty value is a mistake far
 			// more often than a wish.
@@ -200,10 +203,10 @@ function checkValue(name: string, value: string, maxBytes: number): string {
 }
 
 // `wrangler secret bulk`'s formats: a JSON object of strings, or `.env` lines.
-async function readSecretsFile(path: string): Promise<Record<string, string>> {
+async function readSecretsFile(path: string, cwd: string | undefined): Promise<Record<string, string>> {
 	let text: string;
 	try {
-		text = await readFile(path, "utf8");
+		text = await readFile(cwd === undefined ? path : resolve(cwd, path), "utf8");
 	} catch (error: unknown) {
 		const code = (error as NodeJS.ErrnoException).code;
 		const problem =

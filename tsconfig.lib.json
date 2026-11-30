@@ -1,0 +1,12 @@
+{
+	// The declarations of the library entry, `src/index.ts`. `pnpm build` emits them to dist/types.
+	"extends": "./tsconfig.base.json",
+	"compilerOptions": {
+		"declaration": true,
+		"emitDeclarationOnly": true,
+		"resolveJsonModule": true,
+		"rootDir": ".",
+		"types": ["node"]
+	},
+	"files": ["src/index.ts"]
+}
