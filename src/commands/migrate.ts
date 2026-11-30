@@ -12,7 +12,13 @@ import { createTheme } from "../cli/theme.js";
 import { requireDatabase, withDatabase } from "./d1.js";
 import { docsRootUrl } from "./dev-output.js";
 import { asExpectedFailure, copyD1Export, moveD1 } from "./migrate-d1.js";
-import { loadWranglerApi, loadWranglerConfiguration, type ResolvedWranglerConfiguration } from "../config/load-wrangler.js";
+import { findCloudflareConfig } from "../config/load-cloudflare-config.js";
+import {
+	type DurableObjectStorage,
+	loadWranglerApi,
+	loadWranglerConfiguration,
+	type ResolvedWranglerConfiguration,
+} from "../config/load-wrangler.js";
 
 export interface MigrateCommandIo {
 	error(message: string): void;
@@ -142,55 +148,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function migrationNames(migration: Record<string, unknown>, key: string): string[] {
-	const names = migration[key];
-	return Array.isArray(names) ? names.filter((name): name is string => typeof name === "string") : [];
-}
-
-export type DurableObjectStorage = "key-value" | "sqlite";
-
-/**
- * The classes that exist after the whole migration history, by storage backend. A rename keeps the
- * backend, and a deleted class is gone. `loadWranglerConfiguration` has already validated the history.
- */
-function currentClassBackends(migrations: unknown): Map<string, DurableObjectStorage> {
-	const backends = new Map<string, DurableObjectStorage>();
-	for (const migration of Array.isArray(migrations) ? migrations : []) {
-		if (!isRecord(migration)) continue;
-		for (const name of migrationNames(migration, "new_sqlite_classes")) backends.set(name, "sqlite");
-		for (const name of migrationNames(migration, "new_classes")) backends.set(name, "key-value");
-		// A transferred class keeps the backend it had in `from_script`, which this config does not
-		// show. Orange's runtime treats it as SQLite, so this does too.
-		for (const transfer of Array.isArray(migration.transferred_classes) ? migration.transferred_classes : []) {
-			if (isRecord(transfer) && typeof transfer.to === "string") backends.set(transfer.to, "sqlite");
-		}
-		for (const rename of Array.isArray(migration.renamed_classes) ? migration.renamed_classes : []) {
-			if (!isRecord(rename) || typeof rename.from !== "string" || typeof rename.to !== "string") continue;
-			const backend = backends.get(rename.from);
-			if (backend === undefined) continue;
-			backends.delete(rename.from);
-			backends.set(rename.to, backend);
-		}
-		for (const name of migrationNames(migration, "deleted_classes")) backends.delete(name);
-	}
-	return backends;
-}
-
-/**
- * The Durable Object classes of a Wrangler config by storage backend. With `environment`, the
- * migrations of that environment, as `orange dev -e` runs them.
- */
-export async function readDurableObjectStorage(
-	configPath: string,
-	environment?: string,
-): Promise<Map<string, DurableObjectStorage>> {
-	const wrangler = await loadWranglerApi();
-	const config = wrangler.unstable_readConfig(
-		{ config: configPath, ...(environment === undefined ? {} : { env: environment }) },
-		{ hideWarnings: true },
-	);
-	return currentClassBackends(isRecord(config) ? config.migrations : undefined);
-}
+/** Why `orange migrate prepare` refuses a cloudflare.config.ts project. `orange doctor` says it too. */
+export const cloudflareConfigPrepareRefusal =
+	"OpenOrange cannot prepare a migration from cloudflare.config.ts yet. Run orange migrate prepare --config wrangler.jsonc with the Wrangler configuration that cf migrate converted.";
 
 /** What makes `orange migrate prepare` refuse a Worker. The Worker is accepted when each list is empty. */
 export interface PrepareBlockers {
@@ -206,13 +166,10 @@ export function listNames(names: readonly string[]): string {
 	return `${names.slice(0, -1).join(", ")}, and ${names.at(-1)}`;
 }
 
-export function findPrepareBlockers(
-	config: ResolvedWranglerConfiguration,
-	backends: ReadonlyMap<string, DurableObjectStorage>,
-): PrepareBlockers {
+export function findPrepareBlockers(config: ResolvedWranglerConfiguration): PrepareBlockers {
 	const bound = new Set(config.durableObjects?.bindings.map((binding) => binding.className));
 	const named = (storage: DurableObjectStorage): string[] =>
-		[...backends].filter(([, backend]) => backend === storage).map(([name]) => name);
+		[...config.cloudflareDurableObjectStorage].filter(([, backend]) => backend === storage).map(([name]) => name);
 	return {
 		keyValueBacked: named("key-value"),
 		noBundle: config.noBundle,
@@ -327,6 +284,10 @@ async function runPrepare(args: readonly string[], io: MigrateCommandIo, environ
 		options: { config: { short: "c", type: "string" } },
 		strict: true,
 	});
+	// Checked before the config runs, so a project that cannot evaluate it still learns what to do.
+	if (findCloudflareConfig(values.config, process.cwd()) !== undefined) {
+		throw new ExpectedFailure(cloudflareConfigPrepareRefusal);
+	}
 	const config = await loadWranglerConfiguration(configurationOptions(values.config, environment));
 	if (config.configPath === undefined || config.entrypoint === undefined) {
 		throw new ExpectedFailure("orange migrate prepare needs a Wrangler config with a Worker entrypoint.");
@@ -334,8 +295,8 @@ async function runPrepare(args: readonly string[], io: MigrateCommandIo, environ
 	const wrangler = await loadWranglerApi();
 	const { rawConfig } = wrangler.experimental_readRawConfig(values.config === undefined ? {} : { config: values.config });
 	// `orange doctor` reports the same blockers, so keep the two in step.
-	const backends = currentClassBackends(rawConfig.migrations);
-	const blockers = findPrepareBlockers(config, backends);
+	const backends = config.cloudflareDurableObjectStorage;
+	const blockers = findPrepareBlockers(config);
 	const reasons = [
 		...(blockers.noBundle ? ["no_bundle is set. orange migrate prepare needs Wrangler to bundle the Worker, so remove no_bundle from the config."] : []),
 		...(blockers.keyValueBacked.length === 0

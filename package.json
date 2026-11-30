@@ -41,6 +41,7 @@
     "@daytonaio/sdk": "0.216.1",
     "@types/node": "24.3.0",
     "@types/nodemailer": "^8.0.2",
+    "cf": "1.0.0-rc.6",
     "e2b": "2.63.0",
     "express": "5.3.0",
     "freestyle": "0.2.23",

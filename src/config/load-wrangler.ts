@@ -1,6 +1,7 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 
 import type { AdditionalModuleSearch } from "../build/additional-modules.js";
@@ -17,6 +18,13 @@ import type {
 	RuntimeAssetsNotFoundHandling,
 	RuntimeQueueConsumer,
 } from "../../packages/runtime-node/src/process-protocol.js";
+import {
+	cloudflareConfigFileName,
+	findCloudflareConfig,
+	readCloudflareConfig,
+	readGeneratedCloudflareConfig,
+	withAbsolutePaths,
+} from "./load-cloudflare-config.js";
 import {
 	SUPPORTED_COMPATIBILITY_DATE,
 	SUPPORTED_COMPATIBILITY_FLAGS,
@@ -282,10 +290,23 @@ export interface CustomBuildConfiguration {
 	cwd: string;
 }
 
+export type DurableObjectStorage = "key-value" | "sqlite";
+
+/** What Orange evaluated from a cloudflare.config.ts. */
+export interface EvaluatedCloudflareConfig {
+	// The Worker as a Wrangler raw config, with paths relative to the config's directory.
+	raw: Record<string, unknown>;
+}
+
 export interface ResolvedWranglerConfiguration {
 	assets?: RuntimeAssetsConfiguration;
 	bindings: SupportedBindingConfiguration[];
 	build?: CustomBuildConfiguration;
+	// Set for a cloudflare.config.ts project.
+	cloudflareConfig?: EvaluatedCloudflareConfig;
+	// Each live Durable Object class by the storage backend that it has on Cloudflare, from
+	// `migrations` or `exports`. Orange stores every class in SQLite.
+	cloudflareDurableObjectStorage: ReadonlyMap<string, DurableObjectStorage>;
 	compatibilityDate: string;
 	compatibilityFlags: string[];
 	configPath?: string;
@@ -320,6 +341,11 @@ export interface LoadWranglerConfigurationOptions {
 	 * their preview variants win when set, as in `wrangler dev`, local or remote.
 	 */
 	deployed?: boolean;
+	/**
+	 * For `orange deploy`, which runs no Worker: a Hyperdrive binding loads by its name, without a
+	 * connection string from this machine, because the runner's environment gives `orange serve` one.
+	 */
+	hyperdriveFromRunner?: boolean;
 	environment?: string;
 	/**
 	 * A runner's own environment, for `orange serve`. `orange deploy` names the variables and secrets
@@ -426,6 +452,8 @@ interface WranglerConfig {
 	readonly d1Databases: readonly WranglerD1DatabaseConfig[];
 	// Undefined when `durable_objects` is not set. Cross-script bindings are left out.
 	readonly durableObjectBindings?: readonly DurableObjectBindingManifest[];
+	// The live Durable Object classes that `exports` declares, by their storage on Cloudflare.
+	readonly durableObjectExports: ReadonlyMap<string, DurableObjectStorage>;
 	readonly main?: string;
 	readonly migrations?: readonly WranglerMigrationConfig[];
 	// Undefined unless `find_additional_modules` is on.
@@ -488,6 +516,7 @@ function parseWranglerConfig(value: unknown): WranglerConfig {
 	const build = parseBuild(value.build);
 	const durableObjectBindings = parseDurableObjectBindings(value.durable_objects, name);
 	const migrations = parseMigrations(value.migrations);
+	const durableObjectExports = parseDurableObjectExports(value.exports);
 	const secrets = value.secrets;
 	return {
 		...(assets === undefined ? {} : { assets }),
@@ -495,10 +524,11 @@ function parseWranglerConfig(value: unknown): WranglerConfig {
 		...(compatibilityDate === undefined ? {} : { compatibilityDate }),
 		compatibilityFlags: stringArray(value, "compatibility_flags"),
 		...(configPath === undefined ? {} : { configPath }),
-		containers: parseContainers(value.containers),
+		containers: parseContainers(value.containers, value.exports),
 		crons: parseCrons(value.triggers),
 		d1Databases: parseD1DatabaseConfigs(value.d1_databases),
 		...(durableObjectBindings === undefined ? {} : { durableObjectBindings }),
+		durableObjectExports,
 		...(main === undefined ? {} : { main }),
 		...(migrations === undefined ? {} : { migrations }),
 		...(value.find_additional_modules === true
@@ -619,12 +649,26 @@ function withContainerClasses(
 	};
 }
 
-// Entries without a class name, and images without a reference, are skipped.
-function parseContainers(value: unknown): WranglerContainerConfig[] {
+// A container without `class_name` belongs to the Durable Object whose `exports` entry names it in
+// `container`, as in Wrangler 4.129.0's `resolveContainerClassName`. Images without a reference are skipped.
+function parseContainers(value: unknown, exports: unknown): WranglerContainerConfig[] {
 	if (!Array.isArray(value)) return [];
+	const linkedClasses = new Map<string, string>();
+	for (const [className, entry] of Object.entries(isRecord(exports) ? exports : {})) {
+		if (isRecord(entry) && entry.type === "durable-object" && typeof entry.container === "string" && !linkedClasses.has(entry.container)) {
+			linkedClasses.set(entry.container, className);
+		}
+	}
 	const containers: WranglerContainerConfig[] = [];
-	for (const entry of value) {
-		if (!isRecord(entry) || typeof entry.class_name !== "string") continue;
+	for (const [index, entry] of value.entries()) {
+		if (!isRecord(entry)) continue;
+		const className =
+			typeof entry.class_name === "string" ? entry.class_name : typeof entry.name === "string" ? linkedClasses.get(entry.name) : undefined;
+		if (className === undefined) {
+			throw new Error(
+				`OpenOrange cannot tell which Durable Object class runs containers[${index}]. Set its class_name, or name it in the container field of a Durable Object's exports entry.`,
+			);
+		}
 		const images = new Map<string, string>();
 		const add = (name: string, image: unknown) => {
 			const reference =
@@ -639,7 +683,7 @@ function parseContainers(value: unknown): WranglerContainerConfig[] {
 		};
 		if (entry.image !== undefined) add("default", entry.image);
 		if (isRecord(entry.images)) for (const [name, image] of Object.entries(entry.images)) add(name, image);
-		containers.push({ className: entry.class_name, images });
+		containers.push({ className, images });
 	}
 	return containers;
 }
@@ -678,7 +722,7 @@ function collectUnsupportedConfiguration(
 			unsupported.push(key);
 		}
 	}
-	for (const key of ["cloudchamber", "define", "exports"]) {
+	for (const key of ["cloudchamber", "define"]) {
 		if (configuredRecord(config[key])) {
 			unsupported.push(key);
 		}
@@ -847,7 +891,11 @@ function parseHyperdriveBinding(
 	binding: string,
 	devVars: Record<string, WranglerBinding>,
 	warnings: string[],
+	fromRunner: boolean,
 ): HyperdriveBindingConfiguration {
+	// `orange deploy` only names the binding, and resolves and checks no string of this machine.
+	// `orange serve` checks the runner's string when it starts.
+	if (fromRunner) return { binding, connectionString: "", type: "hyperdrive" };
 	const prefix = "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_";
 	const deprecatedPrefix = "WRANGLER_HYPERDRIVE_LOCAL_CONNECTION_STRING_";
 	const variable = (name: string): string | undefined => {
@@ -885,6 +933,7 @@ function parseSupportedBindings(
 	value: Record<string, WranglerBinding>,
 	workerName: string | undefined,
 	devVars: Record<string, WranglerBinding>,
+	hyperdriveFromRunner: boolean,
 ): { bindings: SupportedBindingConfiguration[]; warnings: string[] } {
 	const bindings: SupportedBindingConfiguration[] = [];
 	const warnings: string[] = [];
@@ -985,7 +1034,7 @@ function parseSupportedBindings(
 		} else if (definition.type === "worker_loader") {
 			bindings.push({ binding, type: "worker_loader" });
 		} else if (definition.type === "hyperdrive") {
-			bindings.push(parseHyperdriveBinding(definition, binding, devVars, warnings));
+			bindings.push(parseHyperdriveBinding(definition, binding, devVars, warnings, hyperdriveFromRunner));
 		} else if (definition.type === "analytics_engine") {
 			bindings.push({ binding, type: "analytics_engine" });
 		} else if (definition.type === "assets") {
@@ -1191,6 +1240,74 @@ function parseMigrations(migrations: unknown): WranglerMigrationConfig[] | undef
 	});
 }
 
+// `exports` declares each live Durable Object class instead of a migration history, and Wrangler
+// refuses a config that sets both. Wrangler validated the entries. Orange keeps no record of an
+// applied rename or transfer, so it refuses those instead of starting the class empty. It cannot
+// delete a class's objects either, as Cloudflare does for a `deleted` class, so a class created
+// again under that name would find them. It refuses that state too.
+function parseDurableObjectExports(exports: unknown): Map<string, DurableObjectStorage> {
+	const classes = new Map<string, DurableObjectStorage>();
+	if (!isRecord(exports)) return classes;
+	for (const [name, entry] of Object.entries(exports)) {
+		if (!isRecord(entry)) continue;
+		if (entry.type === "worker") {
+			const options = Object.keys(entry).filter((key) => key !== "type");
+			if (options.length > 0) {
+				throw new Error(`Unsupported Wrangler configuration: ${options.map((key) => `exports.${name}.${key}`).join(", ")}`);
+			}
+			continue;
+		}
+		if (entry.type !== "durable-object") continue;
+		if (entry.state === "renamed" || entry.state === "transferred") {
+			throw new Error(
+				`Unsupported Wrangler configuration: exports.${name} is ${entry.state}. Orange cannot apply a Durable Object rename or transfer from exports yet. Remove the entry, or record the change in migrations.`,
+			);
+		}
+		if (entry.state === "deleted") {
+			throw new Error(
+				`OpenOrange cannot delete the storage of a Durable Object class yet, so exports.${name} cannot be "deleted". Remove exports.${name} and its bindings instead: Orange keeps the class's objects, and a class that you create again as ${name} finds them. To start a class empty, give it a new name.`,
+			);
+		}
+		classes.set(name, entry.storage === "legacy-kv" ? "key-value" : "sqlite");
+	}
+	return classes;
+}
+
+function migrationNames(migration: Record<string, unknown>, key: string): string[] {
+	const names = migration[key];
+	return Array.isArray(names) ? names.filter((name): name is string => typeof name === "string") : [];
+}
+
+/**
+ * The classes that exist after the whole migration history, or that `exports` declares, by their
+ * storage backend on Cloudflare. A rename keeps the backend, and a deleted class is gone.
+ */
+function cloudflareDurableObjectStorage(
+	migrations: unknown,
+	exportedClasses: ReadonlyMap<string, DurableObjectStorage>,
+): Map<string, DurableObjectStorage> {
+	const backends = new Map(exportedClasses);
+	for (const migration of Array.isArray(migrations) ? migrations : []) {
+		if (!isRecord(migration)) continue;
+		for (const name of migrationNames(migration, "new_sqlite_classes")) backends.set(name, "sqlite");
+		for (const name of migrationNames(migration, "new_classes")) backends.set(name, "key-value");
+		// A transferred class keeps the backend it had in `from_script`, which this config does not
+		// show. Orange's runtime treats it as SQLite, so this does too.
+		for (const transfer of Array.isArray(migration.transferred_classes) ? migration.transferred_classes : []) {
+			if (isRecord(transfer) && typeof transfer.to === "string") backends.set(transfer.to, "sqlite");
+		}
+		for (const rename of Array.isArray(migration.renamed_classes) ? migration.renamed_classes : []) {
+			if (!isRecord(rename) || typeof rename.from !== "string" || typeof rename.to !== "string") continue;
+			const backend = backends.get(rename.from);
+			if (backend === undefined) continue;
+			backends.delete(rename.from);
+			backends.set(rename.to, backend);
+		}
+		for (const name of migrationNames(migration, "deleted_classes")) backends.delete(name);
+	}
+	return backends;
+}
+
 function parseDurableObjectManifest(
 	config: WranglerConfig,
 ): DurableObjectRuntimeManifest | undefined {
@@ -1198,7 +1315,8 @@ function parseDurableObjectManifest(
 	// reachable through ctx.exports.
 	const configuredBindings = config.durableObjectBindings ?? [];
 	const migrations = config.migrations ?? [];
-	if (configuredBindings.length === 0 && migrations.length === 0) {
+	const exportedClasses = [...config.durableObjectExports.keys()];
+	if (configuredBindings.length === 0 && migrations.length === 0 && exportedClasses.length === 0) {
 		return undefined;
 	}
 
@@ -1213,9 +1331,9 @@ function parseDurableObjectManifest(
 	}
 	bindings.sort((left, right) => left.binding.localeCompare(right.binding));
 
-	if (migrations.length === 0) {
+	if (migrations.length === 0 && exportedClasses.length === 0) {
 		throw new Error(
-			"Durable Object classes require an initial new_sqlite_classes migration",
+			"Durable Object classes require an initial new_sqlite_classes migration or an exports entry",
 		);
 	}
 	const migrationTags = new Set<string>();
@@ -1262,12 +1380,16 @@ function parseDurableObjectManifest(
 			}
 		}
 	}
+	// Orange stores a `legacy-kv` class in SQLite too, as it does a `new_classes` one.
+	for (const className of exportedClasses) {
+		sqliteClasses.set(className, { migrationTag: "exports", storageName: className });
+	}
 
 	const configuredClasses = new Set(bindings.map((binding) => binding.className));
 	for (const className of configuredClasses) {
 		if (!sqliteClasses.has(className)) {
 			throw new Error(
-				`Durable Object class ${className} is missing from new_sqlite_classes`,
+				`Durable Object class ${className} is missing from new_sqlite_classes and exports`,
 			);
 		}
 	}
@@ -1632,21 +1754,63 @@ function stableJson(value: unknown): string {
 	return JSON.stringify(value) ?? "null";
 }
 
+// A cloudflare.config.ts becomes a Wrangler raw config through cf's own conversion, and Wrangler
+// reads that as it reads a wrangler.json. Its mode is `--env`, then CLOUDFLARE_ENV, as in Wrangler
+// 4.129.0's `loadNewConfig` for `--experimental-new-config`. The config that `orange deploy`
+// evaluated from one, in an image, is read the same way.
+async function readConfiguration(
+	wrangler: WranglerApi,
+	options: LoadWranglerConfigurationOptions,
+): Promise<{ cloudflareConfig?: EvaluatedCloudflareConfig; ignoredFields: string[]; mode?: string; value: unknown }> {
+	const script = options.scriptPath === undefined ? {} : { script: resolve(options.scriptPath) };
+	const found = findCloudflareConfig(options.configPath, process.cwd());
+	const generated =
+		found === undefined && options.configPath !== undefined ? readGeneratedCloudflareConfig(resolve(options.configPath)) : undefined;
+	if (found === undefined && generated === undefined) {
+		return readConfigRejectingUnknownFields(wrangler, {
+			...(options.configPath === undefined ? {} : { config: resolve(options.configPath) }),
+			...(options.environment === undefined ? {} : { env: options.environment }),
+			...script,
+		});
+	}
+	const mode = found === undefined ? undefined : (options.environment ?? (process.env.CLOUDFLARE_ENV || undefined));
+	const configPath = found ?? resolve(options.configPath ?? "");
+	const raw = generated ?? (await readCloudflareConfig(configPath, mode));
+	const directory = mkdtempSync(join(tmpdir(), "open-orange-cloudflare-config-"));
+	try {
+		const generatedPath = join(directory, "wrangler.json");
+		writeFileSync(generatedPath, JSON.stringify(withAbsolutePaths(raw, dirname(configPath))));
+		// The converted config has no environments, so Wrangler must not pick one from CLOUDFLARE_ENV,
+		// which would also give the Worker another identity.
+		const read = withoutCloudflareEnv(() => readConfigRejectingUnknownFields(wrangler, { config: generatedPath, ...script }));
+		return {
+			...(found === undefined ? {} : { cloudflareConfig: { raw } }),
+			ignoredFields: read.ignoredFields,
+			...(mode === undefined ? {} : { mode }),
+			// The project, its `.dev.vars`, and the files Orange watches are where the config is.
+			value: isRecord(read.value) ? { ...read.value, configPath } : read.value,
+		};
+	} finally {
+		rmSync(directory, { force: true, recursive: true });
+	}
+}
+
+// Wrangler selects an environment from CLOUDFLARE_ENV when the read names none.
+function withoutCloudflareEnv<Value>(read: () => Value): Value {
+	const cloudflareEnv = process.env.CLOUDFLARE_ENV;
+	delete process.env.CLOUDFLARE_ENV;
+	try {
+		return read();
+	} finally {
+		if (cloudflareEnv !== undefined) process.env.CLOUDFLARE_ENV = cloudflareEnv;
+	}
+}
+
 export async function loadWranglerConfiguration(
 	options: LoadWranglerConfigurationOptions = {},
 ): Promise<ResolvedWranglerConfiguration> {
 	const wrangler = await loadWranglerApi();
-	const { ignoredFields, value: readConfig } = readConfigRejectingUnknownFields(wrangler, {
-		...(options.configPath === undefined
-			? {}
-			: { config: resolve(options.configPath) }),
-		...(options.environment === undefined
-			? {}
-			: { env: options.environment }),
-		...(options.scriptPath === undefined
-			? {}
-			: { script: resolve(options.scriptPath) }),
-	});
+	const { cloudflareConfig, ignoredFields, mode, value: readConfig } = await readConfiguration(wrangler, options);
 	const config = parseWranglerConfig(readConfig);
 
 	const { compatibilityDate, compatibilityFlags, warnings } =
@@ -1660,7 +1824,7 @@ export async function loadWranglerConfiguration(
 	const configPathValue = config.configPath;
 	if (configPathValue === undefined && entrypoint === undefined) {
 		throw new Error(
-			`No Wrangler configuration found in ${process.cwd()} or its parent directories. Run this from a Worker project with a wrangler.jsonc, wrangler.json, or wrangler.toml, or pass --config <path>.`,
+			`No Wrangler configuration found in ${process.cwd()} or its parent directories. Run this from a Worker project with a ${cloudflareConfigFileName}, wrangler.jsonc, wrangler.json, or wrangler.toml, or pass --config <path>.`,
 		);
 	}
 	if (entrypoint === undefined && config.assets === undefined) {
@@ -1701,7 +1865,7 @@ export async function loadWranglerConfiguration(
 		wrangler,
 		config,
 		configPath,
-		options.environment,
+		mode ?? options.environment,
 		options.runnerEnvironment,
 	);
 	// A `.dev.vars` entry named after another binding is that binding's local
@@ -1721,6 +1885,7 @@ export async function loadWranglerConfiguration(
 		mergedBindings,
 		workerName,
 		devVars.vars,
+		options.hyperdriveFromRunner === true,
 	);
 	const bindings = parsedBindings.bindings;
 	warnings.push(...devVars.warnings, ...parsedBindings.warnings);
@@ -1749,6 +1914,8 @@ export async function loadWranglerConfiguration(
 		...(assets === undefined ? {} : { assets }),
 		bindings,
 		...(build === undefined ? {} : { build }),
+		...(cloudflareConfig === undefined ? {} : { cloudflareConfig }),
+		cloudflareDurableObjectStorage: cloudflareDurableObjectStorage(config.raw.migrations, config.durableObjectExports),
 		compatibilityDate,
 		compatibilityFlags,
 		...(configPath === undefined ? {} : { configPath }),

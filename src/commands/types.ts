@@ -1,6 +1,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
+import { ExpectedFailure, failureExitCode } from "../cli/issue-report.js";
+import { findCloudflareConfig } from "../config/load-cloudflare-config.js";
 import {
 	loadWranglerApi,
 	loadWranglerConfiguration,
@@ -206,6 +208,12 @@ async function executeTypesCommand(
 	if (parsed.installSkills) {
 		throw new Error("orange types --install-skills is not implemented");
 	}
+	// Checked before the config runs, so a project that cannot evaluate it still learns what to do.
+	if (findCloudflareConfig(parsed.config, process.cwd()) !== undefined) {
+		throw new ExpectedFailure(
+			"OpenOrange does not generate types from cloudflare.config.ts. Run `cf workers types`, which writes the Env types from it.",
+		);
+	}
 	await loadWranglerConfiguration({
 		...(parsed.config === undefined ? {} : { configPath: parsed.config }),
 		...(parsed.env === undefined ? {} : { environment: parsed.env }),
@@ -281,6 +289,6 @@ export async function runTypesCommand(
 		}
 	} catch (error: unknown) {
 		io.error(error instanceof Error ? error.message : String(error));
-		return 1;
+		return failureExitCode(error);
 	}
 }

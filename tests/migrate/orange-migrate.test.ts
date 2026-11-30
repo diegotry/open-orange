@@ -221,6 +221,30 @@ test("a KV-backed class fails prepare with a clear error, and nothing is written
 	}
 });
 
+test("prepare moves the classes that exports declares, and refuses a legacy-kv one", { timeout: 120_000 }, async () => {
+	const project = await copyProject(fixture);
+	try {
+		const configPath = join(project.directory, "wrangler.jsonc");
+		const config = await readFile(configPath, "utf8");
+		const withExport = (storage: string): string =>
+			config.replace(
+				`"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]`,
+				`"exports": { "Room": { "type": "durable-object", "storage": "${storage}" } }`,
+			);
+		await writeFile(configPath, withExport("sqlite"));
+		const prepared = await orange(["migrate", "prepare"], project.directory);
+		assert.equal(prepared.code, 0, prepared.output);
+		assert.match(prepared.output, /^✓ Prepared Room\. Your code did not change\.$/m);
+
+		await writeFile(configPath, withExport("legacy-kv"));
+		const refused = await orange(["migrate", "prepare"], project.directory);
+		assert.equal(refused.code, 1, refused.output);
+		assert.match(refused.output, /^- Room is KV-backed\./m);
+	} finally {
+		await project.dispose();
+	}
+});
+
 test("prepare names every blocker that doctor finds, as an expected failure, not a bug", { timeout: 120_000 }, async () => {
 	// A KV-backed `Cart`, and a SQLite `Lobby` with no binding.
 	const project = await copyProject(join(repositoryRoot, "tests", "fixtures", "mixed-bindings"));

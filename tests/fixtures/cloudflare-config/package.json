@@ -1,0 +1,8 @@
+{
+	"name": "cloudflare-config-fixture",
+	"private": true,
+	"type": "module",
+	"devDependencies": {
+		"cf": "1.0.0-rc.6"
+	}
+}

@@ -183,14 +183,21 @@ differences:
 | `deleted_classes` | The class goes away. Its objects' data stays in storage. |
 | `transferred_classes` | The class starts empty. Orange does not move the objects that the other Worker stored. |
 | Any other migration field | `orange dev` stops with an error. |
+| An `exports` class with `storage` `sqlite` or `legacy-kv` | Creates the class, with SQLite storage, as `new_sqlite_classes` does. A config sets `exports` or `migrations`, never both, as Wrangler requires. |
+| An `exports` class with `state` `expecting-transfer` | The class starts empty, as with `transferred_classes`. |
+| An `exports` class with `state` `deleted` | `orange dev` stops with an error. Orange cannot delete a class's objects yet, as Cloudflare does, so a class created again under that name would find them. Remove the entry and the class's bindings instead: Orange keeps the objects. To start a class empty, give it a new name. |
+| An `exports` class with `state` `renamed` or `transferred` | `orange dev` stops with an error. Orange keeps no record of a rename or transfer that `exports` applied, so record it in `migrations` instead. |
 | A binding with `script_name` | Works when that Worker runs in the same `orange dev` session. See [Multiple Workers](./multi-worker). |
 | A binding with `environment` or `namespace_id` | Loads as a [stub](./bindings) that throws when you use it. |
 
 - More than one binding can name one class.
 - A migrated class with no binding is still registered. Reach it through
   `ctx.exports` or the `exports` import from `cloudflare:workers`.
-- A bound class with no migration that creates it stops `orange dev` with an
-  error.
+- A bound class with no migration or `exports` entry that creates it stops
+  `orange dev` with an error.
+- A project with a `cloudflare.config.ts` declares its classes with
+  `exports.durableObject()`, which becomes this `exports` field. See
+  [Projects that use cloudflare.config.ts](../cloudflare-config).
 - RPC to a plain class that does not extend `DurableObject` fails, also with
   the `js_rpc` flag, because Orange does not read compatibility flags.
 
@@ -685,7 +692,7 @@ These add to the [reserved tables](#reserved-tables) and the shorter
 - `stub.connect()` and the `connect()` handler.
 - Bindings to another Worker with `environment` or `namespace_id`.
 - Moving existing objects with a `transferred_classes` migration.
-- Durable Object `exports` configuration.
+- Renaming or transferring a class with an `exports` entry.
 
 Their types stay in the generated contract, and each placeholder throws an
 error that says it is not supported.

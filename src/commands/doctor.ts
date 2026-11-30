@@ -21,11 +21,11 @@ import { bundleWorker } from "../build/bundle-worker.js";
 import { runtimeModuleRewrites } from "../build/rewrite-module-imports.js";
 import { exitWithOutcome } from "../cli/issue-report.js";
 import { type Color, padVisible, type Theme, createTheme } from "../cli/theme.js";
-import { loadWranglerConfiguration, type ResolvedWranglerConfiguration } from "../config/load-wrangler.js";
+import { type DurableObjectStorage, loadWranglerConfiguration, type ResolvedWranglerConfiguration } from "../config/load-wrangler.js";
 import { localDeploymentStoragePath } from "../runtime/deployment.js";
 import { type BindingDescription, type BindingSupport, describeBindings, docsRootUrl, moduleDocsUrl, renderBrand } from "./dev-output.js";
 import { rivetMcpStatus, type RivetMcpStatus } from "./mcp.js";
-import { type DurableObjectStorage, findPrepareBlockers, listNames, migrateGuideUrl, readDurableObjectStorage } from "./migrate.js";
+import { cloudflareConfigPrepareRefusal, findPrepareBlockers, listNames, migrateGuideUrl } from "./migrate.js";
 
 // `ok` passes, `action` is something to set up before a feature works, and
 // `fail` means `orange dev` cannot start.
@@ -606,11 +606,18 @@ interface ClassMoves {
 
 
 // The same rules as `orange migrate prepare`, which refuses the whole Worker while it has a
-// KV-backed class, a SQLite class without a binding, or no_bundle.
-async function describeClassMoves(config: ResolvedWranglerConfiguration): Promise<ClassMoves> {
+// KV-backed class, a SQLite class without a binding, or no_bundle, and refuses a cloudflare.config.ts.
+function describeClassMoves(config: ResolvedWranglerConfiguration): ClassMoves {
 	if (config.configPath === undefined) return { moves: [] };
-	const backends = await readDurableObjectStorage(config.configPath, config.environment);
-	const blockers = findPrepareBlockers(config, backends);
+	const backends = config.cloudflareDurableObjectStorage;
+	const blockers = findPrepareBlockers(config);
+	const hasData = backends.size > 0 || config.d1Databases.length > 0;
+	if (config.cloudflareConfig !== undefined && hasData) {
+		return {
+			moves: [...backends].map(([name, storage]) => ({ hint: cloudflareConfigPrepareRefusal, migratable: false, name, storage })),
+			refusal: cloudflareConfigPrepareRefusal,
+		};
+	}
 	const reasons = [
 		...(blockers.noBundle ? ["no_bundle is set"] : []),
 		...(blockers.keyValueBacked.length === 0
@@ -620,7 +627,6 @@ async function describeClassMoves(config: ResolvedWranglerConfiguration): Promis
 			? []
 			: [`${listNames(blockers.unbound)} ${blockers.unbound.length === 1 ? "has" : "have"} no binding`]),
 	];
-	const hasData = backends.size > 0 || config.d1Databases.length > 0;
 	const refusal =
 		reasons.length === 0 || !hasData ? undefined : `orange migrate prepare refuses this Worker while ${listNames(reasons)}.`;
 	const moves = [...backends].map(([name, storage]): ClassMove => {
@@ -847,7 +853,7 @@ export async function runDoctorCommand(args: readonly string[], io: DoctorIo): P
 				return hint === undefined ? entry : { ...entry, hint };
 			});
 		const triggers = config === undefined ? [] : describeTriggers(config);
-		const classMoves: ClassMoves = config === undefined ? { moves: [] } : await describeClassMoves(config);
+		const classMoves: ClassMoves = config === undefined ? { moves: [] } : describeClassMoves(config);
 		const next = nextSteps(failures, config, classMoves);
 		const mcp: RivetMcpStatus = rivetMcpStatus(config?.projectRoot ?? process.cwd());
 		if (json) {

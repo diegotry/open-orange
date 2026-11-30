@@ -31,7 +31,7 @@ OpenOrange runs your existing Cloudflare Workers project on AWS, Google Cloud, A
 
 ## Quickstart
 
-You need a Worker project with a `wrangler.jsonc`, `wrangler.json`, or `wrangler.toml` (or use [`examples/hello-durable-object`](examples/hello-durable-object)), Node.js 22 or later, and pnpm. Deploying also needs Docker.
+You need a Worker project with a `wrangler.jsonc`, `wrangler.json`, `wrangler.toml`, or [`cloudflare.config.ts`](docs/cloudflare-config.mdx) (or use [`examples/hello-durable-object`](examples/hello-durable-object)), Node.js 22 or later, and pnpm. Deploying also needs Docker.
 
 ### Use a coding agent
 

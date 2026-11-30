@@ -203,7 +203,7 @@ Orange never deletes anything on Cloudflare. The Durable Object move uses
 
 | Item | What happens |
 |---|---|
-| KV-backed Durable Object classes (`new_classes`) | `orange migrate prepare` fails with an error that names the class, and writes nothing. Cloudflare gives these classes no way to export. `orange doctor` lists each such class before you start. |
+| KV-backed Durable Object classes (`new_classes`, or `storage: "legacy-kv"` in `exports`) | `orange migrate prepare` fails with an error that names the class, and writes nothing. Cloudflare gives these classes no way to export. `orange doctor` lists each such class before you start. |
 | Durable Object classes without a binding | `prepare` stops with an error. The migrator reaches an object through its binding. |
 | Classes from `transferred_classes` that were KV-backed | The config does not show the backend of a transferred class, so `prepare` and `doctor` treat it as SQLite-backed, as Orange does. Make sure that the class was SQLite-backed in the Worker it came from. |
 | Durable Object virtual tables, such as FTS5 | The export of that object fails. |
@@ -221,8 +221,8 @@ Orange never deletes anything on Cloudflare. The Durable Object move uses
 
 - The app runs on Orange. `orange doctor` passes, and `orange dev` serves the
   app.
-- Each Durable Object class to move is in `new_sqlite_classes` and has a
-  binding in `durable_objects.bindings`.
+- Each Durable Object class to move is in `new_sqlite_classes`, or in `exports`
+  with `storage: "sqlite"`, and has a binding in `durable_objects.bindings`.
 - Wrangler bundles the Worker. `prepare` refuses a config with `no_bundle`.
 - You can deploy the Worker with `wrangler deploy`, and you can set a secret on
   it.
@@ -314,7 +314,7 @@ change your code.
 The generated Worker:
 
 - Exports your app as it is.
-- Passes each class in `new_sqlite_classes` through the migrator's
+- Passes each SQLite-backed class through the migrator's
   `migratable()`, so an object can export itself.
 - Adds the routes `/__migrate/*` and `/__migrate-d1/*` in front of your `fetch`
   handler. Both need `WORKER_MIGRATOR_TOKEN`.

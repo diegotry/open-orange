@@ -17,7 +17,9 @@ import { unresolvedRuntimeModules } from "../build/rewrite-module-imports.js";
 import { ExpectedFailure, failureExitCode } from "../cli/issue-report.js";
 import { startSpinner } from "../cli/spinner.js";
 import { createTheme, type Theme } from "../cli/theme.js";
+import { evaluatedCloudflareConfigFileName, imageCloudflareConfig } from "../config/load-cloudflare-config.js";
 import { loadWranglerConfiguration } from "../config/load-wrangler.js";
+import { isRecord } from "../unknown-values.js";
 import {
 	createRivetCloudClient,
 	type RivetBuild,
@@ -185,9 +187,14 @@ async function executeDeployCommand(args: readonly string[], io: DeployCommandIo
 	const configPath = values.config?.[0];
 	const config = await loadWranglerConfiguration({
 		deployed: true,
+		hyperdriveFromRunner: true,
 		...(configPath === undefined ? {} : { configPath }),
 		...(values.env === undefined ? {} : { environment: values.env }),
 	});
+	// The image holds no node_modules, so it cannot evaluate cloudflare.config.ts. It gets the config
+	// that this deploy evaluated and bundles, in the mode it selected, as `cf deploy` uploads its build.
+	const cloudflareConfig =
+		config.cloudflareConfig === undefined ? undefined : imageCloudflareConfig(config.cloudflareConfig.raw, config.projectRoot);
 	if (config.assets !== undefined && !isInside(config.projectRoot, config.assets.directory)) {
 		throw new ExpectedFailure(
 			`orange deploy copies the project directory only, so assets must be inside it: ${config.assets.directory}`,
@@ -218,14 +225,17 @@ async function executeDeployCommand(args: readonly string[], io: DeployCommandIo
 			config.projectRoot,
 			values.outdir === undefined ? join(config.projectRoot, ".open-orange", "deploy") : resolve(values.outdir),
 			{
-				...(config.configPath === undefined
-					? {}
-					: { configPath: relative(config.projectRoot, config.configPath) }),
-				...(values.env === undefined ? {} : { environment: values.env }),
+				...(cloudflareConfig !== undefined
+					? { configPath: evaluatedCloudflareConfigFileName }
+					: config.configPath === undefined
+						? {}
+						: { configPath: relative(config.projectRoot, config.configPath) }),
+				...(values.env === undefined || cloudflareConfig !== undefined ? {} : { environment: values.env }),
 				...(config.build === undefined ? {} : { builtOnHost: true }),
 			},
 			{
 				...(config.additionalModuleSearch === undefined ? {} : { additionalModules: config.additionalModuleSearch }),
+				...(cloudflareConfig === undefined ? {} : { cloudflareConfig }),
 				configPath: config.configPath,
 				entrypoint: config.entrypoint,
 				moduleRules: config.moduleRules,
@@ -233,8 +243,12 @@ async function executeDeployCommand(args: readonly string[], io: DeployCommandIo
 				usesWorkerLoader: config.bindings.some((binding) => binding.type === "worker_loader"),
 				warn: (message) => io.error(message),
 			},
-			// A secrets file can sit in the project, and its values never enter the image.
-			new Set(flags.secretsFiles.map((path) => resolve(path))),
+			// A secrets file can sit in the project, and its values never enter the image. Nor does
+			// cloudflare.config.ts, which can hold dev-only values: the image runs the config it evaluated to.
+			new Set([
+				...flags.secretsFiles.map((path) => resolve(path)),
+				...(cloudflareConfig === undefined || config.configPath === undefined ? [] : [config.configPath]),
+			]),
 		);
 	};
 
@@ -658,6 +672,8 @@ async function writeBuildContext(
 	image: Omit<DockerfileOptions, "packageManager">,
 	worker: {
 		additionalModules?: AdditionalModuleSearch;
+		// The Wrangler config that cloudflare.config.ts evaluated to, with paths relative to the project.
+		cloudflareConfig?: Record<string, unknown>;
 		configPath?: string | undefined;
 		entrypoint: string | undefined;
 		moduleRules: readonly ModuleRule[];
@@ -707,6 +723,28 @@ async function writeBuildContext(
 		});
 	}
 	await writeRuntimePackageJson(projectRoot, projectContext);
+	if (worker.cloudflareConfig !== undefined) {
+		// Created only if missing, so a project file or symlink with this name never redirects it.
+		await writeFile(join(projectContext, evaluatedCloudflareConfigFileName), `${JSON.stringify(worker.cloudflareConfig, null, 2)}\n`, {
+			flag: "wx",
+		}).catch((error: unknown) => {
+			if (isRecord(error) && error.code === "EEXIST") {
+				throw new ExpectedFailure(
+					`OpenOrange writes the config it evaluated to ${evaluatedCloudflareConfigFileName}, and the project already has a file with that name. Rename or remove it, then run orange deploy again.`,
+				);
+			}
+			throw error;
+		});
+		// The image has a container's Dockerfile only when the copy above kept it.
+		const containers = Array.isArray(worker.cloudflareConfig.containers) ? worker.cloudflareConfig.containers : [];
+		for (const [index, container] of containers.entries()) {
+			const image = isRecord(container) ? container.image : undefined;
+			if (typeof image !== "string" || !image.startsWith("./") || existsSync(join(projectContext, image))) continue;
+			throw new ExpectedFailure(
+				`OpenOrange did not copy containers[${index}]'s Dockerfile ${image} into the image, because orange deploy leaves out ${[...excludedNames].join(", ")}, .dev.vars and .env files, and --secrets-file files. Move it to another directory of the project.`,
+			);
+		}
+	}
 	const additionalModules =
 		worker.additionalModules === undefined
 			? []

@@ -12,7 +12,7 @@ export type DocGroup = { title: string; links: DocLink[]; groups?: DocGroup[]; c
 type Section = { title: string; ids: string[]; groups?: { title: string; ids: string[] }[]; collapsed?: boolean };
 
 const SECTIONS: Section[] = [
-	{ title: 'Getting started', ids: ['/docs/', 'architecture', 'deploy', 'migrate'] },
+	{ title: 'Getting started', ids: ['/docs/', 'architecture', 'deploy', 'migrate', 'cloudflare-config'] },
 	{
 		title: 'Bindings',
 		ids: ['/docs/bindings/', 'modules/bindings'],
@@ -64,7 +64,7 @@ const PAGES: Record<string, string> = { '/docs/': 'Introduction', '/docs/binding
 export const TITLES: Record<string, string> = { 'modules/browser-rendering': 'Browser Run', 'modules/bindings': 'Binding configuration' };
 
 // Sidebar labels that differ from the page title.
-const LABELS: Record<string, string> = { 'modules/bindings': 'Configuration', migrate: 'Migrate', errors: 'Error reports', 'internals/durable-objects': 'Durable Objects internals' };
+const LABELS: Record<string, string> = { 'modules/bindings': 'Configuration', migrate: 'Migrate', 'cloudflare-config': 'cloudflare.config.ts', errors: 'Error reports', 'internals/durable-objects': 'Durable Objects internals' };
 
 /** Every link in sidebar order, with the title of the section or group it sits in. */
 export const flattenNav = (groups: DocGroup[]): (DocLink & { group: string })[] =>
