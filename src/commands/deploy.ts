@@ -41,8 +41,9 @@ export interface DeployCommandIo {
 	log(message: string): void;
 }
 
-// Local state and secrets never enter the image. `.dev.vars` and `.env` files hold local secrets.
-const excludedNames = new Set([".git", ".open-orange", ".rivet", ".wrangler", "node_modules"]);
+// Local state and secrets never enter the image. `.dev.vars` and `.env` files hold local secrets,
+// and `.npmrc` can hold registry tokens. The image installs Orange's packages without it.
+const excludedNames = new Set([".git", ".npmrc", ".open-orange", ".rivet", ".wrangler", "node_modules"]);
 const isLocalSecretsFile = (name: string): boolean =>
 	name.startsWith(".dev.vars") || name === ".env" || name.startsWith(".env.");
 const isExcluded = (name: string): boolean => excludedNames.has(name) || isLocalSecretsFile(name);
@@ -800,9 +801,10 @@ async function writeRuntimePackageJson(projectRoot: string, workerDirectory: str
 // lockfile that the build of this Orange wrote, so the image build resolves
 // nothing and gets the tree that this Orange was tested with.
 // agentOS (with googleapis, about 400 MB) and the sandbox providers load only when a Worker uses
-// them, so an image for a Worker that does not leaves them out.
+// them, so an image for a Worker that does not leaves them out. oxc-parser loads only for
+// `orange migrate deno`, which never runs in an image.
 function imageOnlyWhenUsed(uses: { usesSandbox: boolean; usesWorkerLoader: boolean }): ReadonlySet<string> {
-	const omitted = new Set<string>();
+	const omitted = new Set<string>(["oxc-parser"]);
 	if (!uses.usesSandbox) omitted.add("@rivet-dev/sandbox-adapter");
 	if (!uses.usesSandbox && !uses.usesWorkerLoader) omitted.add("@rivet-dev/agentos");
 	return omitted;

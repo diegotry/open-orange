@@ -12,7 +12,7 @@ export type DocGroup = { title: string; links: DocLink[]; groups?: DocGroup[]; c
 type Section = { title: string; ids: string[]; groups?: { title: string; ids: string[] }[]; collapsed?: boolean };
 
 const SECTIONS: Section[] = [
-	{ title: 'Getting started', ids: ['/docs/', 'architecture', 'deploy', 'migrate'] },
+	{ title: 'Getting started', ids: ['/docs/', 'architecture', 'deploy', 'migrate', 'migrate-deno'] },
 	{
 		title: 'Bindings',
 		ids: ['/docs/bindings/', 'modules/bindings'],

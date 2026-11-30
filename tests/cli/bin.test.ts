@@ -95,6 +95,7 @@ test("each migrate command has its own help, also after a global option, and an 
 	for (const [args, heading] of [
 		[["migrate", "prepare", "--help"], "open-orange migrate prepare"],
 		[["migrate", "d1", "--help"], "open-orange migrate d1 <database>"],
+		[["migrate", "deno", "--help"], "open-orange migrate deno [dir]"],
 		[["--cwd", ".", "migrate", "backfill", "-h"], "open-orange migrate backfill --url <url>"],
 		[["-c", "wrangler.jsonc", "doctor", "--help"], "open-orange doctor"],
 	] as const) {
@@ -115,7 +116,7 @@ test("each migrate command has its own help, also after a global option, and an 
 
 test("no line of Orange's own help is wider than 100 columns", async () => {
 	// Help that mirrors Wrangler's, such as `orange d1 --help`, keeps Wrangler's lines.
-	const screens = [[], ["--help"], ["migrate", "--help"], ["migrate", "prepare", "--help"], ["migrate", "d1", "--help"], ["migrate", "backfill", "--help"], ["doctor", "--help"], ["deploy", "--help"], ["serve", "--help"], ["mcp", "--help"]];
+	const screens = [[], ["--help"], ["migrate", "--help"], ["migrate", "prepare", "--help"], ["migrate", "d1", "--help"], ["migrate", "backfill", "--help"], ["migrate", "deno", "--help"], ["doctor", "--help"], ["deploy", "--help"], ["serve", "--help"], ["mcp", "--help"]];
 	const wide: string[] = [];
 	for (const args of screens) {
 		const run = await runCli(...args);

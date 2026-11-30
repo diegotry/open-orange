@@ -1,0 +1,1 @@
+Notes keeps short notes in Deno KV.

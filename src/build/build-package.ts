@@ -1,4 +1,4 @@
-import { chmod, copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -127,6 +127,8 @@ export async function buildPackage(
 	]);
 	// `orange migrate prepare` imports this file into the Worker it generates, from next to the CLI.
 	await copyFile(resolve("src/commands/d1-cloudflare-worker.js"), join(outputDirectory, "d1-cloudflare-worker.js"));
+	// `orange migrate deno` copies these into the project it writes.
+	await cp(resolve("src/commands/deno-compat"), join(outputDirectory, "deno-compat"), { filter: (path) => !path.endsWith(".test.ts"), recursive: true });
 	await chmod(cliOutput, 0o755);
 }
 

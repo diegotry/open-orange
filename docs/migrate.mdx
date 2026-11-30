@@ -783,6 +783,7 @@ objects, use a larger cluster, and lower `--concurrency` from its default of 8.
 | | `--remote` | With `--file`: copy into the Rivet Engine in `RIVET_ENDPOINT`, not the local database |
 | | `--allow-real-as-integer` | With `--file`: copy a default-format export although a column that keeps any type gets `2` for a REAL `2.0` |
 | | `-c`, `--config <path>` | Wrangler configuration file |
+| `orange migrate deno [dir]` | | Turns a Deno Deploy app into a Workers project. See [Move from Deno Deploy](./migrate-deno). |
 
 Every `orange migrate` command also takes Wrangler's `-e`, `--env <name>` and
 `--cwd <dir>`, before or after the command, as in

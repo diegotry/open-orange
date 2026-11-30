@@ -1,0 +1,12 @@
+{
+	// A Deno Deploy app: notes in Deno KV, a visit counter, and two cron jobs.
+	"name": "@acme/notes",
+	"exports": "./main.ts",
+	"tasks": {
+		"dev": "deno run --watch --unstable-kv --unstable-cron main.ts"
+	},
+	"imports": {
+		"@/": "./lib/",
+	},
+	"unstable": ["kv", "cron"]
+}

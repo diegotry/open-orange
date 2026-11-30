@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
@@ -341,6 +341,7 @@ test("redeploying the build a ready pool already runs succeeds at once, even whe
 test("--dry-run writes a credential-free runner image and calls no API", async () => {
 	await withDeploy({}, async (cloud, project) => {
 		await writeFile(join(project.directory, ".dev.vars"), "API_KEY=dev-secret-value\n");
+		await writeFile(join(project.directory, ".npmrc"), "//registry.example.com/:_authToken=npm-secret-token\n");
 		const { code, output, stdout } = await orangeDeploy(project, [
 			"--dry-run",
 			"--cloud-api",
@@ -367,6 +368,13 @@ test("--dry-run writes a credential-free runner image and calls no API", async (
 		const worker = join(deployDirectory(project), "context", "worker");
 		assert.ok(existsSync(join(worker, "src", "index.ts")));
 		assert.ok(!existsSync(join(worker, ".dev.vars")), ".dev.vars never enters the image");
+		// The image installs Orange's packages itself, so the project's registry tokens stay out.
+		const context = join(deployDirectory(project), "context");
+		const withToken = (await readdir(context, { recursive: true, withFileTypes: true }))
+			.filter((entry) => entry.isFile())
+			.map((entry) => join(entry.parentPath, entry.name))
+			.filter((path) => readFileSync(path).includes("npm-secret-token"));
+		assert.deepEqual(withToken, []);
 		assert.match(
 			stdout,
 			new RegExp(`docker build --platform linux/amd64 -f ${join(deployDirectory(project), "Dockerfile")} -t hello-durable-object:t1 `),
@@ -374,7 +382,7 @@ test("--dry-run writes a credential-free runner image and calls no API", async (
 	});
 });
 
-test("an image installs agentOS and the sandbox providers only for a Worker that imports @cloudflare/sandbox", async () => {
+test("an image installs agentOS and the sandbox providers only for a Worker that imports @cloudflare/sandbox, and never oxc-parser", async () => {
 	await withDeploy({}, async (cloud, project) => {
 		const imageDependencies = async (): Promise<string[]> => {
 			const { code, output } = await orangeDeploy(project, ["--dry-run", "--cloud-api", cloud.url, "--cluster", cluster, "--token", token, "--tag", "t1"]);
@@ -385,6 +393,8 @@ test("an image installs agentOS and the sandbox providers only for a Worker that
 			for (const name of ["@rivet-dev/agentos", "@rivet-dev/sandbox-adapter"]) {
 				assert.equal(name in manifest.dependencies, lockfile.includes(`\n      '${name}':\n`), name);
 			}
+			// Only `orange migrate deno` loads it, and that never runs in an image.
+			assert.ok(!("oxc-parser" in manifest.dependencies) && !lockfile.includes("\n      oxc-parser:\n"));
 			return Object.keys(manifest.dependencies);
 		};
 

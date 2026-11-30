@@ -271,7 +271,7 @@ In CI, name the cluster with `--cluster` or `RIVET_CLUSTER`. The cluster token i
 #### What goes into the image
 
 - The project directory, without `.git`, `node_modules`, `.open-orange`, `.rivet`,
-  `.wrangler`, `.dev.vars*`, `.env`, and `.env.*`.
+  `.wrangler`, `.dev.vars*`, `.env`, `.env.*`, and `.npmrc`, which can hold registry tokens.
 - The Worker's packages, bundled into its entry file on the machine that deploys, so install them
   first. This is how `workspace:` and `file:` dependencies work. The image installs nothing for the
   Worker, so a package that reads its own files at runtime cannot find them.

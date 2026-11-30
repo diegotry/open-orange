@@ -12,6 +12,7 @@ import { createTheme } from "../cli/theme.js";
 import { requireDatabase, withDatabase } from "./d1.js";
 import { docsRootUrl } from "./dev-output.js";
 import { asExpectedFailure, copyD1Export, moveD1 } from "./migrate-d1.js";
+import { runMigrateDeno } from "./migrate-deno.js";
 import { loadWranglerApi, loadWranglerConfiguration, type ResolvedWranglerConfiguration } from "../config/load-wrangler.js";
 
 export interface MigrateCommandIo {
@@ -21,15 +22,16 @@ export interface MigrateCommandIo {
 
 const generatedConfigName = "wrangler.migrate.jsonc";
 export const migrateGuideUrl = `${docsRootUrl}docs/migrate.mdx`;
+const migrateDenoGuideUrl = `${docsRootUrl}docs/migrate-deno.mdx`;
 const generatedEntrypoint = join(".open-orange", "migrate", "worker.mjs");
 const defaultConcurrency = 8;
 const progressEvery = 100;
 // The handlers a Worker's default export can have besides fetch.
 const workerHandlers = ["connect", "email", "queue", "scheduled", "tail", "tailStream", "trace"];
 
-type MigrateSubcommand = "backfill" | "d1" | "prepare";
+type MigrateSubcommand = "backfill" | "d1" | "deno" | "prepare";
 
-const migrateSubcommands: readonly MigrateSubcommand[] = ["prepare", "d1", "backfill"];
+const migrateSubcommands: readonly MigrateSubcommand[] = ["prepare", "d1", "backfill", "deno"];
 
 // Rows of a help section, with the descriptions in one column that always clears the longest flag.
 function renderOptions(theme: Theme, rows: readonly [string, string][]): string[] {
@@ -96,6 +98,27 @@ export function renderMigrateHelp(theme: Theme, subcommand?: MigrateSubcommand):
 			migrateGuide,
 		].join("\n");
 	}
+	if (subcommand === "deno") {
+		return [
+			theme.bold("open-orange migrate deno [dir]"),
+			"",
+			"Turn a Deno Deploy app into a Cloudflare Workers project that runs on Orange and on Cloudflare.",
+			"Reads <dir>, the current directory by default, and writes the project to --out. The app does",
+			"not change. Lists each Deno API that needs a change by hand, with its file and line.",
+			`\n${theme.bold("Options")}`,
+			...renderOptions(theme, [
+				["--out <dir>", "Where to write the project. Default <dir>-worker."],
+				["--force", "Overwrite files in --out that you changed since the last run"],
+				["--entry <file>", "The app's entry module. Default: from deno.json, else main.ts."],
+				["--dry-run", "Print the report. Writes nothing."],
+				["--json", "Print the report as JSON"],
+				["--cwd <dir>", "Run as if started in <dir>"],
+			]),
+			...exitCodes("0 written, also with items to change by hand · 1 the app cannot move · 2 invalid arguments"),
+			"",
+			`Guide: ${theme.hyperlink("Move from Deno Deploy ↗", migrateDenoGuideUrl)}`,
+		].join("\n");
+	}
 	if (subcommand === "backfill") {
 		return [
 			theme.bold("open-orange migrate backfill --url <url>"),
@@ -122,13 +145,14 @@ export function renderMigrateHelp(theme: Theme, subcommand?: MigrateSubcommand):
 	return [
 		theme.bold("open-orange migrate"),
 		"",
-		"Move SQLite-backed Durable Objects from Cloudflare to Orange with no downtime, and D1",
-		"databases with a write freeze.",
+		"Move SQLite-backed Durable Objects from Cloudflare to Orange with no downtime, D1 databases",
+		"with a write freeze, and Deno Deploy apps to a Workers project.",
 		`\n${theme.bold("Commands")}`,
 		...renderOptions(theme, [
 			["prepare", "Generate a Wrangler config that wraps the Worker for the move"],
 			["d1 <database> --url <url>", "Move a D1 database to <url>, with writes frozen during the move"],
 			["backfill --url <url>", "Move every object that got no traffic to the Orange Worker at <url>"],
+			["deno [dir]", "Turn a Deno Deploy app into a Workers project in <dir>-worker"],
 		]),
 		"",
 		`Run ${theme.bold("open-orange migrate <command> --help")} for the options of one command.`,
@@ -746,7 +770,7 @@ async function runD1(args: readonly string[], io: MigrateCommandIo, environment:
 }
 
 // The options of every migrate command, and Wrangler's global options, that take a value.
-const optionsWithValues: ReadonlySet<string> = new Set(["-c", "--config", "--concurrency", "--cwd", "-e", "--env", "--file", "--url"]);
+const optionsWithValues: ReadonlySet<string> = new Set(["-c", "--config", "--concurrency", "--cwd", "-e", "--entry", "--env", "--file", "--out", "--url"]);
 
 function isMigrateSubcommand(value: string | undefined): value is MigrateSubcommand {
 	return migrateSubcommands.some((name) => name === value);
@@ -796,6 +820,7 @@ export async function runMigrateCommand(args: readonly string[], io: MigrateComm
 		if (globals.cwd !== undefined) process.chdir(resolve(globals.cwd));
 		if (subcommand === "prepare") return await runPrepare(globals.rest, io, globals.environment);
 		if (subcommand === "backfill") return await runBackfill(globals.rest, io, globals.environment);
+		if (subcommand === "deno") return await runMigrateDeno(globals.rest, io);
 		if (subcommand === "d1") return await runD1(globals.rest, io, globals.environment).catch((error: unknown) => Promise.reject(asExpectedFailure(error)));
 		io.error(`Unknown orange migrate command: ${subcommand ?? "<none>"}. Run \`orange migrate --help\`.`);
 		return 2;
