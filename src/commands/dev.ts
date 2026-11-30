@@ -30,7 +30,7 @@ import {
 	listenForStopRequests,
 	openInBrowser,
 } from "./dev-session.js";
-import { rivetMcpStatus } from "./mcp.js";
+import { rivetMcpStatus } from "./mcp-config.js";
 
 interface ParsedDevArguments {
 	// Wrangler accepts `-c` more than once. The first Worker is the primary

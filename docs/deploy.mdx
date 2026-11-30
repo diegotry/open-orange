@@ -45,13 +45,17 @@ Next: orange link --cluster <name>
 
 <Step title="Link the cluster">
 
-Run this in the Worker's directory.
+Run this in the Worker's directory. It offers once to connect your coding agent to the Rivet MCP.
 
 ```sh
 $ orange link --cluster my-cluster
 Linked cluster my-cluster in /home/me/hello-durable-object/.rivet/project.json.
+Connect Claude Code to the Rivet MCP? Orange runs:
+  claude mcp add --transport http rivet 'https://mcp.rivet.dev/mcp?cluster=my-cluster'
+Connect now? [Y/n] y
+✓ Connected Claude Code to the Rivet MCP
+  Start a new agent session to load the Rivet MCP.
 Next: orange deploy
-Run orange mcp to connect your coding agent to the Rivet MCP for cluster my-cluster.
 ```
 
 </Step>
@@ -214,11 +218,42 @@ $ RIVET_CLOUD_TOKEN=<cluster token> orange deploy --cluster my-cluster
 |---|---|
 | `~/.rivet/credentials` | The login session, refreshed as needed |
 | `.rivet/project.json` | The cluster and organization of this directory. Commands in it and below it use this cluster, because they search upward for the file. |
+| `~/.rivet/open-orange-mcp-declined` | An empty file: you declined the Rivet MCP offer of `orange link` |
 
-After `orange link`, run `orange mcp` to connect your coding agent to the Rivet MCP for the
-linked cluster. It prints the command for the agent you use and changes no configuration.
-`orange mcp --json` gives the command for every agent. `orange link` prints its last line,
-the `orange mcp` reminder, until an agent configuration has the Rivet MCP.
+`orange link` offers to connect your coding agents to the Rivet MCP for the linked cluster.
+It asks once, in a terminal, and shows what it runs. After a no, it does not ask again.
+`orange mcp` does the same at any time. It runs each agent's own command (`claude mcp add`,
+`codex mcp add`, `code --add-mcp`), and for Cursor it adds the server to `.cursor/mcp.json`.
+Orange only adds a new server and never changes an existing one. It skips an agent whose
+configuration already has the Rivet MCP, and an agent that already has a server named `rivet`:
+Orange asks `claude mcp get rivet`, `codex mcp get rivet --json`, or reads VS Code's user
+`mcp.json` first (under `VSCODE_PORTABLE` or `VSCODE_APPDATA` when one is set, as VS Code does),
+and changes nothing when it cannot tell.
+
+When an agent's Rivet MCP pins another cluster, `orange link` and `orange mcp` show the URL to
+set and the file that holds each server, and leave it unchanged. This does not change the exit
+code.
+
+`codex mcp add` signs in to the Rivet MCP after it saves the server. In a terminal, Codex shows
+the sign-in and you finish it. Without a terminal, Orange stops the sign-in and prints
+`codex mcp login rivet` to run later. Orange stops an agent command that runs longer than 30
+seconds, or 5 minutes for a sign-in in a terminal, and goes on to the next agent.
+
+On Windows, Orange prints the command for a `.cmd` or `.bat` launcher, such as `code.cmd`, to
+run in Command Prompt, and `orange mcp --yes` exits 1.
+
+| Flag | What it does |
+|---|---|
+| `--yes` | Connect without asking |
+| `--print` | Print the commands instead of running them |
+| `--json` | Print each agent's status and command, and change nothing |
+| `--cluster <name>` | Pin the tools to this cluster instead of the linked one |
+
+In CI, or without a terminal, `orange link` writes `.rivet/project.json` and skips the Rivet
+MCP step: it prints a reminder to run `orange mcp`. `orange mcp` prints the commands and changes
+nothing, and `orange mcp --yes` runs them. `orange mcp` exits 1 when it could not connect an
+agent, and `orange link` still exits 0 when the Rivet MCP step fails. Ctrl-C at the question
+exits 130.
 
 Orange finds credentials in this order:
 

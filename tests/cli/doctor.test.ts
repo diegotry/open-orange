@@ -443,7 +443,7 @@ test("orange doctor and orange mcp point at the Rivet MCP until an agent configu
 		assert.deepEqual(summary.mcp, { configured: false, url: pinned });
 		const mcp = await runOrangeIn(project, {}, "mcp");
 		assert.equal(mcp.code, 0, mcp.stdout);
-		assert.match(mcp.stdout, /^! Rivet MCP is not set up\. Connect /m);
+		assert.match(mcp.stdout, /^! Rivet MCP is not set up\b/m);
 		assert.ok(mcp.stdout.includes(pinned), mcp.stdout);
 
 		await writeFile(join(project, ".mcp.json"), JSON.stringify({ mcpServers: { rivet: { type: "http", url: pinned } } }));

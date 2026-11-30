@@ -24,7 +24,7 @@ import { type Color, padVisible, type Theme, createTheme } from "../cli/theme.js
 import { loadWranglerConfiguration, type ResolvedWranglerConfiguration } from "../config/load-wrangler.js";
 import { localDeploymentStoragePath } from "../runtime/deployment.js";
 import { type BindingDescription, type BindingSupport, describeBindings, docsRootUrl, moduleDocsUrl, renderBrand } from "./dev-output.js";
-import { rivetMcpStatus, type RivetMcpStatus } from "./mcp.js";
+import { rivetMcpStatus, type RivetMcpStatus } from "./mcp-config.js";
 import { type DurableObjectStorage, findPrepareBlockers, listNames, migrateGuideUrl, readDurableObjectStorage } from "./migrate.js";
 
 // `ok` passes, `action` is something to set up before a feature works, and

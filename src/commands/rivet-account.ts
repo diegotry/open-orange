@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 
 import { ExpectedFailure, failureExitCode } from "../cli/issue-report.js";
-import { isRivetMcpConfigured } from "./mcp.js";
+import { offerRivetMcp } from "./mcp.js";
 import { createRivetCloudClient } from "./rivet-cloud-api.js";
 
 // Sign-in and the cluster link. These read and write the files of the Rivet CLI, so `rivet login`
@@ -455,10 +455,13 @@ export async function runAccountCommand(args: readonly string[], io: AccountIo):
 				const link = { cluster: values.cluster, ...(values.org === undefined ? {} : { org: values.org }) };
 				await writeFile(path, `${JSON.stringify(link, null, 2)}\n`);
 				io.error(`Linked cluster ${values.cluster} in ${path}.`);
-				io.error("Next: orange deploy");
-				if (!isRivetMcpConfigured(process.cwd())) {
-					io.error(`Run orange mcp to connect your coding agent to the Rivet MCP for cluster ${values.cluster}.`);
+				// The link is saved, so the optional Rivet MCP step cannot fail the command.
+				try {
+					if (await offerRivetMcp(values.cluster, io)) return 130;
+				} catch (error: unknown) {
+					io.error(`Orange could not set up the Rivet MCP: ${error instanceof Error ? error.message : String(error)}`);
 				}
+				io.error("Next: orange deploy");
 				return 0;
 			}
 			default: {
