@@ -51,8 +51,13 @@ jobs:
   e2e:
     name: e2e / ${{ matrix.area }}
     needs: areas
-    # The tests start many `orange dev` processes and engines. An 8-core runner starves.
-    runs-on: depot-ubuntu-24.04-16
+    # The tests start many `orange dev` processes and engines. An 8-core runner starves, so main and
+    # same-repository PRs use the Incus pool. Fork PRs must never reach those persistent runners.
+    runs-on: >-
+      ${{ github.repository == 'rivet-dev/open-orange'
+          && (github.ref == 'refs/heads/main'
+              || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+          && fromJSON('["self-hosted","incus-heavy"]') || 'ubuntu-24.04' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -66,14 +71,19 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Incus runner slots share /tmp under different Unix users, so a fixed /tmp/open-orange
+      # left by another slot is not writable. Keep temp files in this job's own directory.
       - run: pnpm test:e2e 'tests/${{ matrix.area }}/*.test.ts'
+        env:
+          TMPDIR: ${{ runner.temp }}
 
   workerd-parity:
     name: workerd parity
     # Runs the Orange-written synthetic/ tests, scored on workerd first. A test that fails here and
     # not in results/latest.json fails the job.
-    runs-on: depot-ubuntu-24.04-16
-    timeout-minutes: 20
+    # GitHub-hosted: installing capnp needs sudo, which the Incus runners do not grant.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
