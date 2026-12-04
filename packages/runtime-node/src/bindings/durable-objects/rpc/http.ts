@@ -2,9 +2,11 @@ import { Buffer } from "node:buffer";
 
 import { rivetEnvoyMessageBytes } from "../../../internal/rivet-limits.js";
 import {
+	deserializeCapnWebValue,
 	invokeCapnWebHttpBatchMethod,
 	invokeCapnWebHttpBatchResponse,
 	invokeCapnWebInjectedHttpBatchMethod,
+	serializeCapnWebValue,
 } from "./capnweb.js";
 import {
 	decodeRpcValue,
@@ -23,9 +25,37 @@ export type DurableObjectRpcHttpHandler = (
 	value: unknown,
 ) => unknown | Promise<unknown>;
 
+// A call whose envelope has no externals can go to the object's RPC route as its V8 bytes, without
+// a Cap'n Web batch session around it. The request carries this header, and the response names its
+// result in it. A node that takes direct calls says so in this header on its Cap'n Web replies too.
+// A caller sends an object direct calls only after that object answered with it, so an object on a
+// node of an older version only ever gets Cap'n Web. During a rollout objects move from older nodes
+// to newer ones, never back.
+export const directRpcHeader = "x-open-orange-rpc";
+const directRpcSupported = "supported";
+
+// Objects that answered with `directRpcSupported`, by Durable Object ID. Bounded: when it fills, it
+// starts over, and each object's next call goes over Cap'n Web once more.
+const directRpcObjects = new Set<string>();
+const directRpcObjectsLimit = 100_000;
+
+function rememberDirectRpcObject(response: Response, objectId: string | undefined): void {
+	if (objectId === undefined || response.headers.get(directRpcHeader) !== directRpcSupported) return;
+	if (directRpcObjects.size >= directRpcObjectsLimit) directRpcObjects.clear();
+	directRpcObjects.add(objectId);
+}
+
+/** Marks a Cap'n Web reply from this node as coming from a node that takes direct calls. */
+export function advertiseDirectRpc(response: Response): Response {
+	response.headers.set(directRpcHeader, directRpcSupported);
+	return response;
+}
+
 export interface DurableObjectRpcHttpCallOptions {
 	readonly fetch?: (request: Request) => Response | Promise<Response>;
 	readonly signal?: AbortSignal;
+	// The Durable Object the call goes to; with `fetch`, it lets later calls go direct.
+	readonly objectId?: string;
 }
 
 export interface DurableObjectRpcHttpTargetOptions {
@@ -148,8 +178,7 @@ function decodeHttpExchangeResult(value: unknown): DurableObjectRpcHttpResult {
 // A Durable Object RPC call is one message to the Engine, with binary data in base64. A call over
 // the Engine's message limit would fail with a bare 500, so it fails here with the limit instead.
 
-function assertFitsRivetMessage(body: string): void {
-	const bytes = Buffer.byteLength(body, "utf8");
+function assertFitsRivetMessage(bytes: number): void {
 	if (bytes <= rivetEnvoyMessageBytes) return;
 	throw new RangeError(
 		`This Durable Object RPC call is ${bytes} bytes on the wire. Rivet's Engine takes at most ${rivetEnvoyMessageBytes} bytes (32 MiB) in one message, and binary data counts 4/3 of its size. Send large data with stub.fetch(), which streams it.`,
@@ -170,10 +199,11 @@ async function invokeHttpRpcMethod(
 	}
 	return invokeCapnWebInjectedHttpBatchMethod(
 		async (body) => {
-			assertFitsRivetMessage(body);
+			assertFitsRivetMessage(Buffer.byteLength(body, "utf8"));
 			const response = await injectedFetch(
 				new Request(request, { body, method: "POST" }),
 			);
+			rememberDirectRpcObject(response, options.objectId);
 			if (!response.ok) {
 				await response.body?.cancel();
 				// The `group.code` that Rivet sets on a rejection names the cause, such as storage
@@ -209,9 +239,77 @@ export async function beginDurableObjectRpcHttpEnvelope(
 	if (encoded.externals.length !== 0) {
 		throw new DurableObjectRpcSessionRequiredError("input");
 	}
+	if (options.fetch !== undefined && options.objectId !== undefined && directRpcObjects.has(options.objectId)) {
+		return await exchangeDirect(endpoint, encoded, options.fetch, options.signal);
+	}
 	return decodeHttpExchangeResult(
 		await invokeHttpRpcMethod(endpoint, "exchange", [encoded], options),
 	);
+}
+
+async function exchangeDirect(
+	endpoint: string,
+	encoded: RpcValueEnvelope,
+	fetch: NonNullable<DurableObjectRpcHttpCallOptions["fetch"]>,
+	signal: AbortSignal | undefined,
+): Promise<DurableObjectRpcHttpResult> {
+	signal?.throwIfAborted();
+	// The Engine carries a binary body as base64, 4/3 of its size.
+	assertFitsRivetMessage(Math.ceil((encoded.v8Serialized.byteLength * 4) / 3));
+	const response = await fetch(
+		new Request(endpoint, {
+			body: encoded.v8Serialized,
+			headers: { "content-type": "application/octet-stream", [directRpcHeader]: "call" },
+			method: "POST",
+			signal,
+		}),
+	);
+	const kind = response.headers.get(directRpcHeader);
+	if (!response.ok || kind === null) {
+		await response.body?.cancel();
+		const code = response.headers.get("x-rivet-error");
+		throw new Error(
+			`RPC request failed: ${response.status} ${response.statusText}${code === null ? "" : ` (${code})`}`,
+		);
+	}
+	switch (kind) {
+		case "value":
+			return {
+				kind: "value",
+				value: decodeRpcValue({ externals: [], v8Serialized: new Uint8Array(await response.arrayBuffer()) }),
+			};
+		case "session":
+			return { continuation: decodeContinuation(JSON.parse(await response.text())), kind: "session" };
+		case "error":
+			throw deserializeCapnWebValue(await response.text());
+		default:
+			throw new Error("Durable Object RPC returned an invalid direct result");
+	}
+}
+
+// The object's side of a direct call: the same exchange as over Cap'n Web, with the result's V8
+// bytes as the body and a thrown error in Cap'n Web's encoding.
+export async function handleDurableObjectRpcDirect(
+	request: Request,
+	target: DurableObjectRpcHttpTarget,
+): Promise<Response> {
+	let result: DurableObjectRpcHttpExchangeResult;
+	try {
+		const v8Serialized = new Uint8Array(await request.arrayBuffer());
+		result = await target.exchange({ externals: [], v8Serialized });
+	} catch (error) {
+		return new Response(serializeCapnWebValue(error), {
+			headers: { "content-type": "application/json", [directRpcHeader]: "error" },
+		});
+	}
+	if (result.kind === "session") {
+		return new Response(JSON.stringify(result.continuation), {
+			headers: { "content-type": "application/json", [directRpcHeader]: "session" },
+		});
+	}
+	return new Response(result.envelope.v8Serialized, {
+		headers: { "content-type": "application/octet-stream", [directRpcHeader]: "value" },
+	});
 }
 
 export async function callDurableObjectRpcHttp(

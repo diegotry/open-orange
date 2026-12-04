@@ -66,7 +66,10 @@ import {
 } from "./orange-fork.js";
 import { durableObjectPrivateRoutes, generationRetiredError } from "./routes.js";
 import {
+	advertiseDirectRpc,
 	DurableObjectRpcHttpTarget,
+	directRpcHeader,
+	handleDurableObjectRpcDirect,
 	handleDurableObjectRpcHttp,
 } from "./rpc/http.js";
 import {
@@ -173,7 +176,9 @@ const defaultRouteHandlers: DurableObjectRouteHandlers = {
 			createDurableObjectMethodHandler(generation),
 			{ continuations: generation.rpcContinuations },
 		);
-		return handleDurableObjectRpcHttp(request, target);
+		return request.headers.get(directRpcHeader) === null
+			? handleDurableObjectRpcHttp(request, target).then(advertiseDirectRpc)
+			: handleDurableObjectRpcDirect(request, target);
 	},
 	rpcWebSocket: async (generation, request, webSocket) => {
 		const token = new URL(request.url).searchParams.get(

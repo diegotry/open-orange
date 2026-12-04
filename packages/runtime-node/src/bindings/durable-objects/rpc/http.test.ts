@@ -5,8 +5,11 @@ import {
 	getActiveCapnWebHttpBatchSessionCount,
 } from "./capnweb.js";
 import {
+	advertiseDirectRpc,
 	callDurableObjectRpcHttp,
+	directRpcHeader,
 	DurableObjectRpcHttpTarget,
+	handleDurableObjectRpcDirect,
 	handleDurableObjectRpcHttp,
 } from "./http.js";
 
@@ -135,3 +138,57 @@ test("requires a session for live input or output externals", async () => {
 		globalThis.fetch = originalFetch;
 	}
 });
+
+// The object's node: one on the current version takes direct calls and says so on its Cap'n Web
+// replies; one on the previous version has only the Cap'n Web route, and a direct body fails there.
+function objectNode(target: DurableObjectRpcHttpTarget, version: "current" | "previous") {
+	const seen: string[] = [];
+	const fetch = async (request: Request): Promise<Response> => {
+		const direct = request.headers.get(directRpcHeader) !== null;
+		seen.push(direct ? "direct" : "capnweb");
+		if (version === "previous") return handleDurableObjectRpcHttp(request, target);
+		return direct
+			? handleDurableObjectRpcDirect(request, target)
+			: advertiseDirectRpc(await handleDurableObjectRpcHttp(request, target));
+	};
+	return { fetch, seen };
+}
+
+for (const version of ["current", "previous"] as const) {
+	test(`calls to an object on the ${version} version return their values and run once each`, async () => {
+		let runs = 0;
+		const target = new DurableObjectRpcHttpTarget((value) => {
+			runs += 1;
+			return { echoed: value, at: new Date(0), bytes: new Uint8Array([1, 2, 3]) };
+		});
+		const node = objectNode(target, version);
+		const options = { fetch: node.fetch, objectId: `object-${version}-values` };
+		for (const n of [1n, 2n]) {
+			const value = await callDurableObjectRpcHttp("http://actor/rpc", { n }, options);
+			assert.deepEqual(value, { echoed: { n }, at: new Date(0), bytes: new Uint8Array([1, 2, 3]) });
+		}
+		assert.equal(runs, 2);
+		// A direct call only ever reaches a node that said it takes them.
+		assert.deepEqual(node.seen, version === "current" ? ["capnweb", "direct"] : ["capnweb", "capnweb"]);
+	});
+
+	test(`errors thrown by an object on the ${version} version keep their type, message and fields`, async () => {
+		let runs = 0;
+		const target = new DurableObjectRpcHttpTarget((value) => {
+			runs += 1;
+			if (value === "ok") return "ok";
+			throw Object.assign(new RangeError("out of range"), { code: "E_RANGE", detail: { limit: 3 } });
+		});
+		const node = objectNode(target, version);
+		const options = { fetch: node.fetch, objectId: `object-${version}-errors` };
+		assert.equal(await callDurableObjectRpcHttp("http://actor/rpc", "ok", options), "ok");
+		await assert.rejects(callDurableObjectRpcHttp("http://actor/rpc", "throw", options), (error: unknown) => {
+			assert.ok(error instanceof RangeError);
+			assert.equal(error.message, "out of range");
+			assert.equal(Reflect.get(error, "code"), "E_RANGE");
+			assert.deepEqual(Reflect.get(error, "detail"), { limit: 3 });
+			return true;
+		});
+		assert.equal(runs, 2);
+	});
+}

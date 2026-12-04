@@ -4,13 +4,26 @@ import capnweb, { type CapnWebRpcTransport, type CapnWebStub } from "./capnweb-m
 export type { CapnWebRpcTransport, CapnWebStub };
 
 const {
+	deserialize,
 	newHttpBatchRpcResponse,
 	newHttpBatchRpcSession,
 	newWebSocketRpcSession,
 	RpcSession,
 	RpcStub,
 	RpcTarget,
+	serialize,
 } = capnweb;
+
+// Cap'n Web's own encoding of one value, as an RPC rejection carries a thrown error: its name,
+// message and own properties. A session's default onSendError sends no stack, and neither does this.
+// https://github.com/cloudflare/capnweb/blob/7702075d4122e6808512ee50acc591310b77da7a/src/serialize.ts
+export function serializeCapnWebValue(value: unknown): string {
+	return serialize(value);
+}
+
+export function deserializeCapnWebValue(value: string): unknown {
+	return deserialize(value);
+}
 
 let activeHttpBatchSessions = 0;
 

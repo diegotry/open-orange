@@ -257,6 +257,7 @@ async function callDurableObjectRpcEnvelope(
 		encoded,
 		{
 			fetch: options.fetch,
+			objectId: options.durableObjectId,
 			signal: options.signal,
 		},
 	);
