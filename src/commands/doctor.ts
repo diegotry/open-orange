@@ -805,6 +805,7 @@ export async function runDoctorCommand(args: readonly string[], io: DoctorIo): P
 		let config: ResolvedWranglerConfiguration | undefined;
 		try {
 			config = await loadWranglerConfiguration({
+				useRedirectIfAvailable: true,
 				...(parsed.configPath === undefined ? {} : { configPath: parsed.configPath }),
 				...(parsed.environment === undefined ? {} : { environment: parsed.environment }),
 			});

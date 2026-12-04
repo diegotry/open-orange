@@ -185,12 +185,20 @@ async function executeDeployCommand(args: readonly string[], io: DeployCommandIo
 	const configPath = values.config?.[0];
 	const config = await loadWranglerConfiguration({
 		deployed: true,
+		useRedirectIfAvailable: true,
 		...(configPath === undefined ? {} : { configPath }),
 		...(values.env === undefined ? {} : { environment: values.env }),
 	});
 	if (config.assets !== undefined && !isInside(config.projectRoot, config.assets.directory)) {
 		throw new ExpectedFailure(
 			`orange deploy copies the project directory only, so assets must be inside it: ${config.assets.directory}`,
+		);
+	}
+	// `.wrangler/deploy/config.json` can name a build output outside the project, such as a Vite
+	// `build.outDir` of `../out`. The image would then start without its configuration.
+	if (config.configPath !== undefined && !isInside(config.projectRoot, config.configPath)) {
+		throw new ExpectedFailure(
+			`orange deploy copies the project directory only, so the Wrangler configuration must be inside it: ${config.configPath}. Build into ${config.projectRoot}.`,
 		);
 	}
 	const image = values.image ?? (config.workerName ?? "orange-worker").toLowerCase();

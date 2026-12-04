@@ -13,6 +13,7 @@ import {
 	startOrangeDev,
 	stopProjectEngines,
 } from "../harness/orange-dev.js";
+import { viteBuild } from "../harness/vite-build.js";
 
 const cliEntrypoint = join(repositoryRoot, "src", "bin.ts");
 const configDirectory = join(repositoryRoot, "src", "config", "fixtures");
@@ -470,6 +471,29 @@ test("runs @cloudflare/vite-plugin output, which sets no_bundle", async () => {
 			const response = await fetch(`${dev.origin}/`);
 			assert.equal(response.status, 200, dev.output());
 			assert.equal(await response.text(), "built by vite");
+		} finally {
+			await dev.close();
+		}
+	} finally {
+		await project.dispose();
+	}
+});
+
+test("runs @cloudflare/vite-plugin build output without --config, and keeps Durable Object data across a rebuild", { timeout: 60_000 }, async () => {
+	const project = await copyFixture("vite-redirect");
+	try {
+		await viteBuild(project.directory);
+		let dev = await startOrangeDev(project.directory, [], { args: ["--cwd", project.directory] });
+		try {
+			assert.equal(await (await fetch(dev.origin, { body: "kept", method: "PUT" })).text(), "kept", dev.output());
+		} finally {
+			await dev.close();
+		}
+
+		await viteBuild(project.directory);
+		dev = await startOrangeDev(project.directory, [], { args: ["--cwd", project.directory] });
+		try {
+			assert.equal(await (await fetch(dev.origin)).text(), "kept", dev.output());
 		} finally {
 			await dev.close();
 		}

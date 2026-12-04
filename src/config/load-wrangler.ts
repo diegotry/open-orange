@@ -42,7 +42,10 @@ interface WranglerBinding {
 }
 
 export interface WranglerApi {
-	experimental_readRawConfig(args: { config?: string; env?: string; script?: string }): {
+	experimental_readRawConfig(
+		args: { config?: string; env?: string; script?: string },
+		options?: { useRedirectIfAvailable?: boolean },
+	): {
 		rawConfig: Record<string, unknown>;
 	};
 	experimental_generateTypes(options: GenerateWranglerTypesOptions): Promise<unknown>;
@@ -63,7 +66,7 @@ export interface WranglerApi {
 			env?: string;
 			script?: string;
 		},
-		options: { hideWarnings: boolean },
+		options: { hideWarnings: boolean; useRedirectIfAvailable?: boolean },
 	): unknown;
 }
 
@@ -328,6 +331,12 @@ export interface LoadWranglerConfigurationOptions {
 	 */
 	runnerEnvironment?: Readonly<Record<string, string | undefined>>;
 	scriptPath?: string;
+	/**
+	 * Without `configPath`, uses the build output that `.wrangler/deploy/config.json` names, as
+	 * `wrangler dev` and `wrangler deploy` do. `@cloudflare/vite-plugin` writes that file on
+	 * `vite build`. The project root stays the directory of the user's own configuration.
+	 */
+	useRedirectIfAvailable?: boolean;
 }
 
 /** Names `orange deploy` lists in a runner pool's environment. Values never travel in them. */
@@ -421,6 +430,8 @@ interface WranglerConfig {
 	readonly compatibilityDate?: string;
 	readonly compatibilityFlags: readonly string[];
 	readonly configPath?: string;
+	// The user's configuration. It differs from `configPath` when Wrangler follows a build redirect.
+	readonly userConfigPath?: string;
 	readonly containers: readonly WranglerContainerConfig[];
 	readonly crons: readonly string[];
 	readonly d1Databases: readonly WranglerD1DatabaseConfig[];
@@ -483,6 +494,7 @@ function parseWranglerConfig(value: unknown): WranglerConfig {
 	const rules = resolveModuleRules(value.rules);
 	const compatibilityDate = optionalString(value, "compatibility_date");
 	const configPath = optionalString(value, "configPath");
+	const userConfigPath = optionalString(value, "userConfigPath");
 	const targetEnvironment = optionalString(value, "targetEnvironment");
 	const assets = parseAssets(value.assets);
 	const build = parseBuild(value.build);
@@ -495,6 +507,7 @@ function parseWranglerConfig(value: unknown): WranglerConfig {
 		...(compatibilityDate === undefined ? {} : { compatibilityDate }),
 		compatibilityFlags: stringArray(value, "compatibility_flags"),
 		...(configPath === undefined ? {} : { configPath }),
+		...(userConfigPath === undefined ? {} : { userConfigPath }),
 		containers: parseContainers(value.containers),
 		crons: parseCrons(value.triggers),
 		d1Databases: parseD1DatabaseConfigs(value.d1_databases),
@@ -1543,6 +1556,7 @@ export function hasWranglerUpdateCheckStarted(): boolean {
 function readConfigRejectingUnknownFields(
 	wrangler: WranglerApi,
 	args: Parameters<WranglerApi["unstable_readConfig"]>[0],
+	useRedirectIfAvailable: boolean,
 ): { ignoredFields: string[]; value: unknown } {
 	const captured: string[] = [];
 	const originalWarn = console.warn;
@@ -1554,7 +1568,7 @@ function readConfigRejectingUnknownFields(
 	};
 	let value: unknown;
 	try {
-		value = wrangler.unstable_readConfig(args, { hideWarnings: false });
+		value = wrangler.unstable_readConfig(args, { hideWarnings: false, useRedirectIfAvailable });
 	} finally {
 		console.warn = originalWarn;
 		if (originalLevel === undefined) delete process.env.WRANGLER_LOG;
@@ -1566,7 +1580,7 @@ function readConfigRejectingUnknownFields(
 	// later. Keep that hint off standard output, which may carry JSON Lines.
 	process.env.WRANGLER_LOG = "error";
 	wranglerUpdateCheckStarted = true;
-	const { rawConfig } = wrangler.experimental_readRawConfig(args);
+	const { rawConfig } = wrangler.experimental_readRawConfig(args, { useRedirectIfAvailable });
 	const refused: string[] = [];
 	const ignoredFields: string[] = [];
 	for (const field of unknownFields) {
@@ -1646,7 +1660,7 @@ export async function loadWranglerConfiguration(
 		...(options.scriptPath === undefined
 			? {}
 			: { script: resolve(options.scriptPath) }),
-	});
+	}, options.useRedirectIfAvailable === true);
 	const config = parseWranglerConfig(readConfig);
 
 	const { compatibilityDate, compatibilityFlags, warnings } =
@@ -1668,7 +1682,15 @@ export async function loadWranglerConfiguration(
 	}
 	const configPath =
 		configPathValue === undefined ? undefined : resolve(configPathValue);
-	const projectRoot = configPath === undefined ? process.cwd() : dirname(configPath);
+	// Paths inside a configuration resolve against its own directory. The project
+	// root is where the user's configuration sits, also when Wrangler followed
+	// `.wrangler/deploy/config.json` to a build output: Wrangler keeps local state
+	// and reads `.dev.vars` there, and a rebuild must not erase Orange's state.
+	// https://github.com/cloudflare/workers-sdk/blob/be87ff0382c53a294e948e49419d25d653c50e86/packages/workers-utils/src/config/config-helpers.ts#L59-L86
+	// https://github.com/cloudflare/workers-sdk/blob/be87ff0382c53a294e948e49419d25d653c50e86/packages/wrangler/src/dev/get-local-persistence-path.ts#L29-L45
+	const configDirectory = configPath === undefined ? process.cwd() : dirname(configPath);
+	const userConfigPath = config.userConfigPath === undefined ? undefined : resolve(config.userConfigPath);
+	const projectRoot = userConfigPath === undefined ? process.cwd() : dirname(userConfigPath);
 	if (config.unsupportedFields.length > 0) {
 		throw new Error(
 			`Unsupported Wrangler configuration: ${[...config.unsupportedFields].sort().join(", ")}`,
@@ -1683,7 +1705,7 @@ export async function loadWranglerConfiguration(
 	}
 	const assets = resolveAssets(
 		config.assets,
-		projectRoot,
+		configDirectory,
 		entrypoint !== undefined,
 		compatibilityDate,
 		compatibilityFlags,
@@ -1692,7 +1714,7 @@ export async function loadWranglerConfiguration(
 	const build =
 		config.build === undefined
 			? undefined
-			: { command: config.build.command, cwd: resolve(projectRoot, config.build.cwd ?? ".") };
+			: { command: config.build.command, cwd: resolve(configDirectory, config.build.cwd ?? ".") };
 	const workerName = config.name;
 	const configuredBindings = wrangler.unstable_convertConfigBindingsToStartWorkerBindings(
 		options.deployed === true ? withoutPreviewNames(config.raw) : config.raw,
@@ -1700,7 +1722,7 @@ export async function loadWranglerConfiguration(
 	const devVars = resolveDevVars(
 		wrangler,
 		config,
-		configPath,
+		userConfigPath,
 		options.environment,
 		options.runnerEnvironment,
 	);
@@ -1727,7 +1749,7 @@ export async function loadWranglerConfiguration(
 	const durableObjects = withContainerClasses(
 		parseDurableObjectManifest(config),
 		config.containers,
-		projectRoot,
+		configDirectory,
 	);
 	const environment = config.targetEnvironment;
 	// Secret values identify the version only by name, so they never reach the
@@ -1765,7 +1787,7 @@ export async function loadWranglerConfiguration(
 						root:
 							config.additionalModules.baseDirectory === undefined
 								? dirname(resolve(entrypoint))
-								: resolve(projectRoot, config.additionalModules.baseDirectory),
+								: resolve(configDirectory, config.additionalModules.baseDirectory),
 					},
 				}),
 		moduleRules: config.moduleRules,

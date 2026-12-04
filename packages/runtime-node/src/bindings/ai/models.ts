@@ -25,8 +25,10 @@ export const aiModelsVariable = "ORANGE_AI_MODELS";
 // does not serve `@cf/baai/bge-small-en-v1.5`, so it has no mapping.
 //
 // Response shapes follow workerd's model types. Llama 3.3 returns
-// `{response, ...}`. GLM 4.7 Flash and Kimi K2.7 Code return
+// `{response, ...}`. GLM 4.7 Flash and Kimi K2.5, K2.6, and K2.7 Code return
 // `ChatCompletionsOutput`, and gpt-oss returns it for `messages` input.
+// Kimi K2.5 and K2.6 were found on OpenRouter on 2026-12-04; Flue's docs use
+// K2.6 as their Workers AI model.
 // https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/types/defines/ai.d.ts#L640-L650
 // https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/types/defines/ai.d.ts#L2136-L2141
 // https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/types/defines/ai.d.ts#L4732-L4739
@@ -38,6 +40,8 @@ export const builtInAiModels: Readonly<Record<string, AiModelMapping>> = {
 	"@cf/meta/llama-3.1-8b-instruct": text("meta-llama/llama-3.1-8b-instruct", "legacy"),
 	"@cf/meta/llama-3.1-8b-instruct-fast": text("meta-llama/llama-3.1-8b-instruct", "legacy"),
 	"@cf/meta/llama-3.3-70b-instruct-fp8-fast": text("meta-llama/llama-3.3-70b-instruct", "legacy"),
+	"@cf/moonshotai/kimi-k2.5": text("moonshotai/kimi-k2.5", "openai"),
+	"@cf/moonshotai/kimi-k2.6": text("moonshotai/kimi-k2.6", "openai"),
 	"@cf/moonshotai/kimi-k2.7-code": text("moonshotai/kimi-k2.7-code", "openai"),
 	"@cf/openai/gpt-oss-120b": text("openai/gpt-oss-120b", "openai"),
 	"@cf/openai/gpt-oss-20b": text("openai/gpt-oss-20b", "openai"),

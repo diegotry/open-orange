@@ -7,13 +7,23 @@ import { test } from "node:test";
 
 import { dockerBuild, dockerSkip, withEngine, workerAnswer } from "../harness/deploy-image.js";
 import { copyProject, repositoryRoot, withDeadline } from "../harness/orange-dev.js";
+import { viteBuild } from "../harness/vite-build.js";
 
 const cliEntrypoint = join(repositoryRoot, "src", "bin.ts");
+// Resolved here, so the CLI also starts from a project directory that has no tsx.
+const tsxLoader = import.meta.resolve("tsx");
 
-async function dryRun(config: string, outdir: string, extra: NodeJS.ProcessEnv): Promise<{ code: number | null; output: string }> {
+// Without `config`, orange deploy runs in `cwd` and finds the configuration itself, as `wrangler deploy` does.
+async function dryRun(
+	config: string | undefined,
+	outdir: string,
+	extra: NodeJS.ProcessEnv,
+	cwd = repositoryRoot,
+): Promise<{ code: number | null; output: string }> {
 	const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("RIVET")));
-	const child = spawn(process.execPath, ["--import", "tsx", cliEntrypoint, "deploy", "--config", config, "--dry-run", "--tag", "t1", "--outdir", outdir], {
-		cwd: repositoryRoot,
+	const configArgs = config === undefined ? [] : ["--config", config];
+	const child = spawn(process.execPath, ["--import", tsxLoader, cliEntrypoint, "deploy", ...configArgs, "--dry-run", "--tag", "t1", "--outdir", outdir], {
+		cwd,
 		env: { ...env, NO_COLOR: "1", ...extra },
 		stdio: ["ignore", "pipe", "pipe"],
 	});
@@ -23,6 +33,35 @@ async function dryRun(config: string, outdir: string, extra: NodeJS.ProcessEnv):
 	const code = await withDeadline(new Promise<number | null>((done) => child.once("exit", done)), "orange deploy --dry-run", 120_000);
 	return { code, output };
 }
+
+test("@cloudflare/vite-plugin build output deploys without --config and serves its Durable Object", { skip: dockerSkip, timeout: 600_000 }, async () => {
+	const project = await copyProject(join(repositoryRoot, "tests", "fixtures", "vite-redirect"));
+	const tag = "oo-vite-redirect-test:1";
+	const outdir = join(project.directory, "out");
+	try {
+		await viteBuild(project.directory);
+		const deploy = await dryRun(undefined, "out", {}, project.directory);
+		assert.equal(deploy.code, 0, deploy.output);
+		dockerBuild(outdir, tag);
+		assert.equal(await withEngine((endpoint) => workerAnswer(tag, endpoint)), "none");
+	} finally {
+		spawnSync("docker", ["rmi", "-f", tag], { stdio: "ignore" });
+		await project.dispose();
+	}
+});
+
+test("a Vite build output outside the project stops the deploy before anything is built", async () => {
+	const project = await copyProject(join(repositoryRoot, "tests", "fixtures", "vite-redirect"));
+	const outside = join(project.directory, "..", "vite-out");
+	try {
+		await viteBuild(project.directory, outside);
+		const deploy = await dryRun(undefined, "out", {}, project.directory);
+		assert.equal(deploy.code, 1, deploy.output);
+		assert.match(deploy.output, /the Wrangler configuration must be inside it: .*vite-out\/wrangler\.json/);
+	} finally {
+		await project.dispose();
+	}
+});
 
 test("a custom build runs on the host, its output reaches the image, and a failed build stops the deploy", { skip: dockerSkip, timeout: 600_000 }, async () => {
 	const project = await copyProject(join(repositoryRoot, "tests", "fixtures", "deploy-custom-build"));

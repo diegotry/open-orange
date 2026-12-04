@@ -307,6 +307,7 @@ async function executeDevCommand(
 	for (const configPath of configPaths) {
 		configs.push(
 			await loadWranglerConfiguration({
+				useRedirectIfAvailable: true,
 				...(configPath === undefined ? {} : { configPath }),
 				...(parsed.environment === undefined ? {} : { environment: parsed.environment }),
 				...(parsed.scriptPath === undefined ? {} : { scriptPath: parsed.scriptPath }),

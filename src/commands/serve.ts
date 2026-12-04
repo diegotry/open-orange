@@ -85,6 +85,7 @@ async function executeServeCommand(
 		const loaded = await loadWranglerConfiguration({
 			deployed: true,
 			runnerEnvironment: process.env,
+			useRedirectIfAvailable: true,
 			...(configPath === undefined ? {} : { configPath }),
 			...(values.env === undefined ? {} : { environment: values.env }),
 		});

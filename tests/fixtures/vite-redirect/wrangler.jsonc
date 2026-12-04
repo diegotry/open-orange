@@ -1,0 +1,9 @@
+// The user's configuration of a @cloudflare/vite-plugin project. It has no
+// `main`: `vite build` writes the Worker and its finished configuration to
+// dist/, and points .wrangler/deploy/config.json at them. The test copies
+// build/ to dist/vite_redirect/ to stand in for `vite build`.
+{
+	"name": "vite-redirect",
+	"compatibility_date": "2026-09-03",
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Store"] }]
+}

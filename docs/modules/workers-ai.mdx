@@ -202,6 +202,8 @@ the result shape that Cloudflare returns for it:
 | `@cf/meta/llama-3.1-8b-instruct` | `meta-llama/llama-3.1-8b-instruct` | Text | `legacy` |
 | `@cf/meta/llama-3.1-8b-instruct-fast` | `meta-llama/llama-3.1-8b-instruct` | Text | `legacy` |
 | `@cf/zai-org/glm-4.7-flash` | `z-ai/glm-4.7-flash` | Text | `openai` |
+| `@cf/moonshotai/kimi-k2.5` | `moonshotai/kimi-k2.5` | Text | `openai` |
+| `@cf/moonshotai/kimi-k2.6` | `moonshotai/kimi-k2.6` | Text | `openai` |
 | `@cf/moonshotai/kimi-k2.7-code` | `moonshotai/kimi-k2.7-code` | Text | `openai` |
 | `@cf/openai/gpt-oss-120b` | `openai/gpt-oss-120b` | Text | `openai` |
 | `@cf/openai/gpt-oss-20b` | `openai/gpt-oss-20b` | Text | `openai` |
@@ -209,8 +211,8 @@ the result shape that Cloudflare returns for it:
 | `@cf/baai/bge-large-en-v1.5` | `baai/bge-large-en-v1.5` | Embeddings | |
 | `@cf/baai/bge-m3` | `baai/bge-m3` | Embeddings | |
 
-The shapes come from workerd's model types. GLM 4.7 Flash and Kimi K2.7 Code
-return `ChatCompletionsOutput`. gpt-oss returns it for `messages` input.
+The shapes come from workerd's model types. GLM 4.7 Flash and Kimi K2.5, K2.6,
+and K2.7 Code return `ChatCompletionsOutput`. gpt-oss returns it for `messages` input.
 OpenRouter does not serve `@cf/baai/bge-small-en-v1.5`, so it has no mapping.
 
 `ORANGE_AI_MODELS` merges over this table. Each entry needs a provider `model`

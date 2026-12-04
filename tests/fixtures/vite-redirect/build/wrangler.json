@@ -1,0 +1,9 @@
+{
+	"name": "vite-redirect",
+	"main": "index.js",
+	"compatibility_date": "2026-09-03",
+	"no_bundle": true,
+	"rules": [{ "type": "ESModule", "globs": ["**/*.js", "**/*.mjs"] }],
+	"durable_objects": { "bindings": [{ "name": "STORE", "class_name": "Store" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Store"] }]
+}
