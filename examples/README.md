@@ -5,6 +5,7 @@ Cloudflare code with a `wrangler.jsonc` and no OpenOrange imports.
 
 | Example | What it shows |
 |---|---|
+| [flue](./flue) | A Flue agent built with Vite: one Durable Object per agent, on Workers AI |
 | [hello-durable-object](./hello-durable-object) | A starting point: a SQLite Durable Object called over RPC |
 | [multi-worker](./multi-worker) | Three Workers in one session: service bindings, RPC, `script_name`, a shared queue, a Workflow, and a dispatch namespace |
 | [r2](./r2) | A file service on R2, locally or in any S3-compatible store |

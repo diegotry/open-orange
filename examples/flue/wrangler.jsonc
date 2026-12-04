@@ -1,0 +1,9 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "flue-example",
+	"compatibility_date": "2026-06-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"ai": { "binding": "AI" },
+	// Flue makes one Durable Object class per agent. Each new agent needs its own migration.
+	"migrations": [{ "tag": "flue-class-FlueTranslatorAgent", "new_sqlite_classes": ["FlueTranslatorAgent"] }]
+}

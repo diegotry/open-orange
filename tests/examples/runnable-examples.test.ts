@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readdir, writeFile } from "node:fs/promises";
+import { readdir, symlink, writeFile } from "node:fs/promises";
 import { createServer, request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -17,6 +18,7 @@ import {
 	type RunningOrangeDev,
 	runOrange,
 	startOrangeDev,
+	waitFor,
 	withDeadline,
 } from "../harness/orange-dev.js";
 import { freePort } from "../harness/free-port.js";
@@ -471,6 +473,92 @@ const scenarios: Record<string, (projectDirectory: string) => Promise<void>> = {
 		});
 	},
 
+	async "flue"(projectDirectory) {
+		// The copy has no node_modules, so it uses the example's install. Then it builds as `pnpm build` does.
+		await symlink(join(repositoryRoot, "examples", "flue", "node_modules"), join(projectDirectory, "node_modules"));
+		const build = spawnSync(process.execPath, [join(projectDirectory, "node_modules", "vite", "bin", "vite.js"), "build"], {
+			cwd: projectDirectory,
+			encoding: "utf8",
+		});
+		assert.equal(build.status, 0, `${build.stdout}\n${build.stderr}`);
+
+		// A hand-written OpenAI-compatible provider that streams `fr: <the last user message>`.
+		type ProviderMessage = { content: string | { text?: string }[] | null; role: string };
+		const providerRequests: { messages: ProviderMessage[]; model: string }[] = [];
+		const text = (content: ProviderMessage["content"]): string =>
+			typeof content === "string" ? content : (content ?? []).map((part) => part.text ?? "").join("");
+		const provider = createServer((request, response) => {
+			let raw = "";
+			request.on("data", (chunk) => (raw += chunk));
+			request.on("end", () => {
+				const body = JSON.parse(raw) as { messages: ProviderMessage[]; model: string };
+				providerRequests.push(body);
+				const last = body.messages.findLast(({ role }) => role === "user");
+				const chunk = (delta: object, extra: object = {}): string =>
+					`data: ${JSON.stringify({ choices: [{ delta, index: 0, ...extra }], id: "c1", model: body.model, object: "chat.completion.chunk" })}\n\n`;
+				response.writeHead(200, { "content-type": "text/event-stream" });
+				response.write(chunk({ content: `fr: ${text(last?.content ?? null)}`, role: "assistant" }));
+				response.write(chunk({}, { finish_reason: "stop" }));
+				response.end("data: [DONE]\n\n");
+			});
+		});
+		await new Promise<void>((resolveListen) => provider.listen(0, "127.0.0.1", resolveListen));
+		const { port } = provider.address() as AddressInfo;
+		await writeFile(join(projectDirectory, ".dev.vars"), `ORANGE_AI_BASE_URL=http://127.0.0.1:${port}/v1\n`);
+
+		type Conversation = {
+			messages: { parts: { text?: string }[]; role: string }[];
+			settlements: { outcome: string }[];
+		};
+		const conversationUrl = (origin: string) => `${origin}/agents/translator/demo`;
+		const read = async (origin: string) => (await expectJson(await fetch(conversationUrl(origin)))) as Conversation;
+		const replies = (conversation: Conversation) =>
+			conversation.messages
+				.filter(({ role }) => role === "assistant")
+				.map(({ parts }) => parts.map((part) => part.text ?? "").join(""));
+		const send = async (origin: string, body: string, settled: number): Promise<Conversation> => {
+			await expectJson(await post(conversationUrl(origin), { body, kind: "user" }), 202);
+			let conversation: Conversation | undefined;
+			await waitFor(`settlement ${settled}`, async () => {
+				conversation = await read(origin);
+				return conversation.settlements.length === settled;
+			});
+			assert.ok(conversation !== undefined);
+			assert.deepEqual(conversation.settlements.map(({ outcome }) => outcome), Array(settled).fill("completed"));
+			return conversation;
+		};
+		// No --config: orange dev finds the build through .wrangler/deploy/config.json, as wrangler dev does.
+		const devOptions = { args: ["--cwd", projectDirectory] };
+		try {
+			let dev = await startOrangeDev(projectDirectory, [], devOptions);
+			try {
+				assert.deepEqual(replies(await send(dev.origin, "Hello", 1)), ["fr: Hello"]);
+				// The Workers AI model reached the provider through Orange's built-in mapping.
+				assert.equal(providerRequests.at(-1)?.model, "moonshotai/kimi-k2.6");
+			} catch (error) {
+				throw new Error(`Example failed. orange dev output:\n${dev.output()}`, { cause: error });
+			} finally {
+				await dev.close();
+			}
+
+			dev = await startOrangeDev(projectDirectory, [], devOptions);
+			try {
+				assert.deepEqual(replies(await read(dev.origin)), ["fr: Hello"]);
+				assert.deepEqual(replies(await send(dev.origin, "Good night", 2)), ["fr: Hello", "fr: Good night"]);
+				// The agent sent the stored conversation with the new message.
+				assert.deepEqual(
+					providerRequests.at(-1)?.messages.filter(({ role }) => role !== "system").map(({ content, role }) => `${role}: ${text(content)}`),
+					["user: Hello", "assistant: fr: Hello", "user: Good night"],
+				);
+			} catch (error) {
+				throw new Error(`Example failed. orange dev output:\n${dev.output()}`, { cause: error });
+			} finally {
+				await dev.close();
+			}
+		} finally {
+			provider.close();
+		}
+	},
 	async "hello-durable-object"(projectDirectory) {
 		await withDev(projectDirectory, async ({ origin }) => {
 			assert.deepEqual(await expectJson(await fetch(`${origin}/alice`)), {
