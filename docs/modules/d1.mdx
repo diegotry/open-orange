@@ -302,6 +302,11 @@ These add to the differences under [Compatibility](#compatibility).
 
 - `tests/cli/d1.test.ts` applies migrations with `orange d1`, including a
   failed migration that rolls back, and reads the result through `orange dev`.
+  It also applies a trigger with a `CASE` expression, and checks that
+  `orange d1 execute` returns every result set of a multi-statement query.
+- `src/commands/d1-sql.test.ts` checks that `orange d1` splits SQL into
+  statements where SQLite does: `CASE ... END`, trigger bodies, quotes, and
+  comments.
 - `tests/bindings/bindings.test.ts` drives D1 through a real `orange dev`: result
   shapes, `meta`, BLOB and boolean bindings, batch rollback, error text,
   sessions, overlapping inserts, and persistence across restarts. The same

@@ -26,59 +26,67 @@ interface CommandResult {
 	stdout: string;
 }
 
+function orangeIn(projectRoot: string, ...args: string[]): Promise<CommandResult> {
+	return new Promise((resolveResult) => {
+		const child = spawn(
+			process.execPath,
+			["--import", "tsx", cliEntrypoint, "--config", join(projectRoot, "wrangler.json"), ...args],
+			{ env: { ...process.env, CI: "1", NO_COLOR: "1" }, stdio: ["ignore", "pipe", "pipe"] },
+		);
+		let stdout = "";
+		let stderr = "";
+		child.stdout.on("data", (chunk: unknown) => {
+			stdout += String(chunk);
+		});
+		child.stderr.on("data", (chunk: unknown) => {
+			stderr += String(chunk);
+		});
+		child.once("exit", (code) => resolveResult({ code, stderr, stdout }));
+	});
+}
+
+// The result rows of each statement that `orange d1 execute --json` ran.
+async function queryIn(projectRoot: string, sql: string): Promise<unknown[]> {
+	const result = await orangeIn(projectRoot, "d1", "execute", "app", "--local", "--json", "--command", sql);
+	assert.equal(result.code, 0, result.stderr);
+	const parsed: unknown = JSON.parse(result.stdout);
+	assert.ok(Array.isArray(parsed));
+	return parsed.map((entry: unknown) => (isRecord(entry) ? entry.results : undefined));
+}
+
+async function createProject(prefix: string): Promise<string> {
+	const projectRoot = await mkdtemp(join(tmpdir(), prefix));
+	await mkdir(join(projectRoot, "db", "migrations"), { recursive: true });
+	await writeFile(
+		join(projectRoot, "wrangler.json"),
+		JSON.stringify({
+			compatibility_date: "2026-09-03",
+			d1_databases: [
+				{
+					binding: "DB",
+					database_id: "app-db",
+					database_name: "app",
+					migrations_dir: "db/migrations",
+					migrations_table: "schema_migrations",
+				},
+			],
+			main: "./worker.js",
+			name: "d1-e2e",
+		}),
+	);
+	await writeFile(join(projectRoot, "worker.js"), worker);
+	return projectRoot;
+}
+
 describe("orange d1 against the local database", () => {
 	let projectRoot = "";
-
-	const orange = (...args: string[]): Promise<CommandResult> =>
-		new Promise((resolveResult) => {
-			const child = spawn(
-				process.execPath,
-				["--import", "tsx", cliEntrypoint, "--config", join(projectRoot, "wrangler.json"), ...args],
-				{ env: { ...process.env, CI: "1", NO_COLOR: "1" }, stdio: ["ignore", "pipe", "pipe"] },
-			);
-			let stdout = "";
-			let stderr = "";
-			child.stdout.on("data", (chunk: unknown) => {
-				stdout += String(chunk);
-			});
-			child.stderr.on("data", (chunk: unknown) => {
-				stderr += String(chunk);
-			});
-			child.once("exit", (code) => resolveResult({ code, stderr, stdout }));
-		});
-
-	const query = async (sql: string): Promise<unknown[]> => {
-		const result = await orange("d1", "execute", "app", "--local", "--json", "--command", sql);
-		assert.equal(result.code, 0, result.stderr);
-		const parsed: unknown = JSON.parse(result.stdout);
-		assert.ok(Array.isArray(parsed));
-		return parsed.map((entry: unknown) => (isRecord(entry) ? entry.results : undefined));
-	};
-
+	const orange = (...args: string[]): Promise<CommandResult> => orangeIn(projectRoot, ...args);
+	const query = (sql: string): Promise<unknown[]> => queryIn(projectRoot, sql);
 	const writeMigration = (name: string, sql: string): Promise<void> =>
 		writeFile(join(projectRoot, "db", "migrations", name), sql);
 
 	before(async () => {
-		projectRoot = await mkdtemp(join(tmpdir(), "open-orange-d1-"));
-		await mkdir(join(projectRoot, "db", "migrations"), { recursive: true });
-		await writeFile(
-			join(projectRoot, "wrangler.json"),
-			JSON.stringify({
-				compatibility_date: "2026-09-03",
-				d1_databases: [
-					{
-						binding: "DB",
-						database_id: "app-db",
-						database_name: "app",
-						migrations_dir: "db/migrations",
-						migrations_table: "schema_migrations",
-					},
-				],
-				main: "./worker.js",
-				name: "d1-e2e",
-			}),
-		);
-		await writeFile(join(projectRoot, "worker.js"), worker);
+		projectRoot = await createProject("open-orange-d1-");
 		await writeMigration(
 			"0001_init.sql",
 			"-- Notes table\nCREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL);\n",
@@ -140,5 +148,45 @@ describe("orange d1 against the local database", () => {
 		} finally {
 			await dev.close();
 		}
+	});
+});
+
+// rivet-dev/open-orange#82: `CASE ... END` used to end a trigger early or merge the statements after it.
+describe("orange d1 splits SQL into statements where SQLite does", () => {
+	let projectRoot = "";
+
+	before(async () => {
+		projectRoot = await createProject("open-orange-d1-split-");
+	});
+
+	after(async () => {
+		await stopProjectEngines(projectRoot);
+		await rm(projectRoot, { force: true, recursive: true });
+	});
+
+	it("applies a trigger with a CASE expression, and returns every result set", async () => {
+		const migrations = join(projectRoot, "db", "migrations");
+		await writeFile(
+			join(migrations, "0001_tables.sql"),
+			"CREATE TABLE audit (id INTEGER PRIMARY KEY, val TEXT);\nCREATE TABLE items (id INTEGER PRIMARY KEY, status TEXT, rank INTEGER);\n",
+		);
+		await writeFile(
+			join(migrations, "0002_trigger.sql"),
+			`CREATE TRIGGER items_audit AFTER INSERT ON items
+BEGIN
+  INSERT INTO audit (val) VALUES ((CASE WHEN NEW.status = 'ok' THEN 'good' ELSE 'bad' END ));
+END;
+`,
+		);
+		const applied = await orangeIn(projectRoot, "d1", "migrations", "apply", "DB", "--local");
+		assert.equal(applied.code, 0, applied.stderr);
+
+		assert.deepEqual(
+			await queryIn(
+				projectRoot,
+				"INSERT INTO items (status) VALUES ('ok'), ('no'); UPDATE items SET rank = CASE WHEN status = 'ok' THEN 1 ELSE 2 END, status = upper(status); SELECT val FROM audit ORDER BY id; SELECT CASE 1 WHEN 1 THEN 'a' END, 2 AS b; SELECT 99 AS second_stmt;",
+			),
+			[[], [], [{ val: "good" }, { val: "bad" }], [{ "CASE 1 WHEN 1 THEN 'a' END": "a", b: 2 }], [{ second_stmt: 99 }]],
+		);
 	});
 });
