@@ -78,6 +78,11 @@ export function configureTailConsumers(target: TailConsumers): void {
 	installConsoleCapture();
 }
 
+/** Whether this Worker has tail consumers, so its events are traced. */
+export function tracingEvents(): boolean {
+	return consumers !== undefined;
+}
+
 /** Starts tracing the event that runs in `context`. */
 export function startEventTrace(
 	context: ExecutionContext,

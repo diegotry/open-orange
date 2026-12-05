@@ -1,8 +1,10 @@
+import type { IncomingHttpHeaders } from "node:http";
+import { STATUS_CODES } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { fetch as undiciFetch, type RequestInit } from "undici";
+import { fetch as undiciFetch, Headers as UndiciHeaders, type RequestInit } from "undici";
 
 import {
 	actorGatewayRequest,
@@ -14,7 +16,8 @@ import {
 import { rivetControlCredential, rivetToken } from "./rivet-credentials.js";
 import { durableStreamActorName } from "./durable-stream.js";
 import { servicesPoolName, startServices, type ServicesProcess } from "./services-process.js";
-import { connectDirectlyToRivetEngine } from "./worker-fetch-dispatcher.js";
+import { startOutboundWork } from "./outbound-work.js";
+import { connectDirectlyToRivetEngine, workerFetchDispatcher } from "./worker-fetch-dispatcher.js";
 import {
 	assertPinnedRivetKitBuild,
 	type InstalledRivetKitBuild,
@@ -1022,6 +1025,134 @@ async function waitForCreatedActor(
 	}
 }
 
+/**
+ * Returns signals that abort with their call's own signal or with `disposed`, whichever aborts
+ * first, like `AbortSignal.any([signal, disposed])`. AbortSignal.any() would make `disposed` the
+ * source of every call's signal, and Node cleans up each collected AbortSignal.any() signal by
+ * walking all the signals that share its source, so every call would cost O(calls not yet
+ * collected). Here each call's controller is tracked weakly and forgotten in O(1).
+ */
+function createDisposableCallSignals(
+	disposed: AbortSignal,
+): (signal: AbortSignal | null | undefined) => AbortSignal {
+	const calls = new Set<WeakRef<AbortController>>();
+	// A controller lives as long as its signal, which undici holds while the call can still abort.
+	const controllers = new WeakMap<AbortSignal, AbortController>();
+	const forget = new FinalizationRegistry<WeakRef<AbortController>>((call) => calls.delete(call));
+	disposed.addEventListener(
+		"abort",
+		() => {
+			for (const call of calls) call.deref()?.abort(disposed.reason);
+			calls.clear();
+		},
+		{ once: true },
+	);
+	return (signal) => {
+		if (signal == null) return disposed;
+		if (signal.aborted || disposed.aborted) return signal.aborted ? signal : disposed;
+		const controller = new AbortController();
+		signal.addEventListener("abort", () => controller.abort(signal.reason), { once: true });
+		controllers.set(controller.signal, controller);
+		const call = new WeakRef(controller);
+		calls.add(call);
+		forget.register(controller, call);
+		return controller.signal;
+	};
+}
+
+/**
+ * The answer of a gateway action, read whole. RivetKit reads an action's answer through `ok`,
+ * `status`, `statusText`, `headers.get()` and `arrayBuffer()` only, so an action needs none of
+ * the Request, Response, body streams and body clone that fetch() makes for each call.
+ * https://github.com/rivet-dev/rivet/blob/7d2fda3749f785619883c46aed963fb7b48994e6/rivetkit-typescript/packages/rivetkit/src/client/utils.ts#L150-L290
+ */
+class GatewayActionResponse {
+	readonly body = null;
+	readonly ok: boolean;
+	readonly statusText: string;
+	#headers: UndiciHeaders | undefined;
+
+	constructor(
+		readonly status: number,
+		readonly rawHeaders: IncomingHttpHeaders,
+		readonly bytes: Uint8Array,
+	) {
+		this.ok = status >= 200 && status < 300;
+		this.statusText = STATUS_CODES[status] ?? "";
+	}
+
+	get headers(): UndiciHeaders {
+		if (this.#headers === undefined) {
+			this.#headers = new UndiciHeaders();
+			for (const [name, value] of Object.entries(this.rawHeaders)) {
+				for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) {
+					this.#headers.append(name, item);
+				}
+			}
+		}
+		return this.#headers;
+	}
+
+	async arrayBuffer(): Promise<ArrayBuffer> {
+		return this.bytes.slice().buffer;
+	}
+
+	async text(): Promise<string> {
+		return new TextDecoder().decode(this.bytes);
+	}
+}
+
+/**
+ * Sends one action to the Engine gateway with the Engine dispatcher's request(). A failure rejects
+ * as fetch() rejects: with the signal's reason when the signal aborted, and otherwise with
+ * `TypeError: fetch failed` whose cause is the network error. Rivet's gateway answers actions
+ * itself and never redirects them, so nothing follows a redirect.
+ */
+async function sendGatewayAction(
+	url: URL,
+	token: string,
+	init: Parameters<typeof globalThis.fetch>[1],
+	signal: AbortSignal | undefined,
+): Promise<GatewayActionResponse> {
+	const headers: Record<string, string> = {};
+	const names = new UndiciHeaders(init?.headers as ConstructorParameters<typeof UndiciHeaders>[0]);
+	for (const [name, value] of names) headers[name] = value;
+	headers["x-rivet-token"] = token;
+	const body = init?.body;
+	try {
+		signal?.throwIfAborted();
+		const response = await workerFetchDispatcher().request({
+			body:
+				body === undefined || body === null
+					? null
+					: body instanceof ArrayBuffer
+						? new Uint8Array(body)
+						: (body as Uint8Array),
+			headers,
+			method: (init?.method ?? "GET") as "GET",
+			origin: url.origin,
+			path: `${url.pathname}${url.search}`,
+			signal,
+		});
+		return new GatewayActionResponse(
+			response.statusCode,
+			response.headers,
+			new Uint8Array(await response.body.arrayBuffer()),
+		);
+	} catch (error: unknown) {
+		if (signal?.aborted === true) throw signal.reason;
+		throw new TypeError("fetch failed", { cause: error });
+	}
+}
+
+// RivetKit sends an action as `POST /gateway/<actor ID>/action/<name>`.
+// https://github.com/rivet-dev/rivet/blob/7d2fda3749f785619883c46aed963fb7b48994e6/rivetkit-typescript/packages/rivetkit/src/client/actor-handle.ts#L410-L413
+const gatewayActionPathPattern = /^\/gateway\/[^/]+\/action\//;
+
+function isGatewayActionPath(pathname: string): boolean {
+	return gatewayActionPathPattern.test(pathname);
+}
+
 export function createRivetActorClient(
 	options: CreateRivetActorClientOptions,
 ): RivetActorClient {
@@ -1030,6 +1161,7 @@ export function createRivetActorClient(
 	// afterwards, fail at once. The local Engine waits for every open gateway call before it exits,
 	// so one call that never ends would hold `orange dev` until the Engine's forced shutdown.
 	const disposed = new AbortController();
+	const gatewayCallSignal = createDisposableCallSignals(disposed.signal);
 	// A bad token lifetime fails at startup, not at the first call.
 	actorTokenDurationSeconds();
 	connectDirectlyToRivetEngine(options.endpoint);
@@ -1072,16 +1204,23 @@ export function createRivetActorClient(
 			if (request === undefined) {
 				throw new Error("OpenOrange's Rivet gateway client called outside the gateway");
 			}
+			const token = await actorGatewayToken(request.actorId, mintToken);
+			const signal = gatewayCallSignal(init?.signal);
+			if (isGatewayActionPath(request.url.pathname)) {
+				// RivetKit reads an action's answer itself and never hands its Response to Worker
+				// code, so the action skips the Worker's fetch() and its Request and Response
+				// wrappers. The stub already waited for the output gate (see ordering.ts), and the
+				// Engine dispatcher is the one the Worker's fetch() uses.
+				const ended = startOutboundWork("fetch");
+				try {
+					return (await sendGatewayAction(request.url, token, init, signal)) as unknown as Response;
+				} finally {
+					ended?.();
+				}
+			}
 			const headers = new Headers(init?.headers);
-			headers.set("x-rivet-token", await actorGatewayToken(request.actorId, mintToken));
-			return await globalThis.fetch(request.url, {
-				...init,
-				headers,
-				signal:
-					init?.signal == null
-						? disposed.signal
-						: AbortSignal.any([init.signal, disposed.signal]),
-			});
+			headers.set("x-rivet-token", token);
+			return await globalThis.fetch(request.url, { ...init, headers, signal });
 		},
 		namespace,
 		...(options.poolName === undefined ? {} : { poolName: options.poolName }),

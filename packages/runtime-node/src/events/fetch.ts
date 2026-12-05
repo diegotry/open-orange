@@ -10,6 +10,7 @@ import {
 	startEventTrace,
 	traceEventException,
 	traceFetchResponse,
+	tracingEvents,
 } from "../internal/tail-trace.js";
 
 export type FetchHandler<Props = unknown> = (
@@ -52,7 +53,8 @@ export async function dispatchFetch<Props>(
 		props: options.props,
 	});
 	const context = controller.context;
-	startEventTrace(context, fetchTraceEvent(options.request));
+	// The event copies the request's headers and cf, so it is built only for a traced Worker.
+	if (tracingEvents()) startEventTrace(context, fetchTraceEvent(options.request));
 	const end = fetchEventEnd(context, controller);
 	const fail = async (error: unknown): Promise<never> => {
 		traceEventException(context, error);

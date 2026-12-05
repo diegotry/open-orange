@@ -2432,7 +2432,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/events/fetch.ts",
-					"lines": "27-61"
+					"lines": "28-63"
 				},
 				{
 					"kind": "code",
@@ -2654,7 +2654,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/internal/tail-trace.ts",
-					"lines": "1-80"
+					"lines": "1-85"
 				},
 				{
 					"kind": "code",
@@ -3089,7 +3089,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/events/fetch.ts",
-					"lines": "43-60"
+					"lines": "44-62"
 				},
 				{
 					"kind": "test",
@@ -4553,7 +4553,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/internal/tail-trace.ts",
-					"lines": "238-260"
+					"lines": "243-265"
 				}
 			]
 		},
@@ -8922,7 +8922,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/events/inbound-cf.ts",
-					"lines": "1-65"
+					"lines": "1-66"
 				},
 				{
 					"kind": "code",
@@ -8953,7 +8953,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/events/inbound-cf.ts",
-					"lines": "67-74"
+					"lines": "68-75"
 				},
 				{
 					"kind": "code",
@@ -9963,7 +9963,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/bindings/durable-objects/id.ts",
-					"lines": "270-289"
+					"lines": "276-301"
 				},
 				{
 					"kind": "test",
@@ -9989,7 +9989,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/bindings/durable-objects/id.ts",
-					"lines": "295-315"
+					"lines": "307-325"
 				},
 				{
 					"kind": "test",
@@ -10015,7 +10015,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/bindings/durable-objects/id.ts",
-					"lines": "319-334"
+					"lines": "329-344"
 				},
 				{
 					"kind": "code",
@@ -11554,7 +11554,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/bindings/durable-objects/id.ts",
-					"lines": "229-230"
+					"lines": "232-233"
 				},
 				{
 					"kind": "code",

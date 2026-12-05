@@ -1161,6 +1161,7 @@ export async function startRuntime(
 		status: number,
 		startedAt: number,
 	): void => {
+		if (message.reportRequests !== true) return;
 		send({
 			durationMs: performance.now() - startedAt,
 			method: incoming.method ?? "GET",
