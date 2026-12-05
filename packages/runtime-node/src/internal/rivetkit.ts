@@ -2,7 +2,13 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { fetch as undiciFetch, type RequestInit } from "undici";
+import {
+	type BodyInit as UndiciBodyInit,
+	fetch as undiciFetch,
+	Headers as UndiciHeaders,
+	type HeadersInit as UndiciHeadersInit,
+	type RequestInit,
+} from "undici";
 
 import {
 	actorGatewayRequest,
@@ -14,7 +20,8 @@ import {
 import { rivetControlCredential, rivetToken } from "./rivet-credentials.js";
 import { durableStreamActorName } from "./durable-stream.js";
 import { servicesPoolName, startServices, type ServicesProcess } from "./services-process.js";
-import { connectDirectlyToRivetEngine } from "./worker-fetch-dispatcher.js";
+import { startOutboundWork } from "./outbound-work.js";
+import { connectDirectlyToRivetEngine, workerFetchDispatcher } from "./worker-fetch-dispatcher.js";
 import {
 	assertPinnedRivetKitBuild,
 	type InstalledRivetKitBuild,
@@ -1057,6 +1064,14 @@ function createDisposableCallSignals(
 	};
 }
 
+// RivetKit sends an action as `POST /gateway/<actor ID>/action/<name>`.
+// https://github.com/rivet-dev/rivet/blob/7d2fda3749f785619883c46aed963fb7b48994e6/rivetkit-typescript/packages/rivetkit/src/client/actor-handle.ts#L410-L413
+const gatewayActionPathPattern = /^\/gateway\/[^/]+\/action\//;
+
+function isGatewayActionPath(pathname: string): boolean {
+	return gatewayActionPathPattern.test(pathname);
+}
+
 export function createRivetActorClient(
 	options: CreateRivetActorClientOptions,
 ): RivetActorClient {
@@ -1108,13 +1123,31 @@ export function createRivetActorClient(
 			if (request === undefined) {
 				throw new Error("OpenOrange's Rivet gateway client called outside the gateway");
 			}
+			const token = await actorGatewayToken(request.actorId, mintToken);
+			const signal = gatewayCallSignal(init?.signal);
+			if (isGatewayActionPath(request.url.pathname)) {
+				// RivetKit reads an action's answer itself and never hands its Response to Worker
+				// code, so the action skips the Worker's fetch() and its Request and Response
+				// wrappers. The stub already waited for the output gate (see ordering.ts), and the
+				// Engine dispatcher is the one the Worker's fetch() uses.
+				const headers = new UndiciHeaders(init?.headers as UndiciHeadersInit | undefined);
+				headers.set("x-rivet-token", token);
+				const ended = startOutboundWork("fetch");
+				try {
+					return (await undiciFetch(request.url, {
+						body: init?.body as UndiciBodyInit | undefined,
+						dispatcher: workerFetchDispatcher(),
+						headers,
+						method: init?.method,
+						signal,
+					})) as unknown as Response;
+				} finally {
+					ended?.();
+				}
+			}
 			const headers = new Headers(init?.headers);
-			headers.set("x-rivet-token", await actorGatewayToken(request.actorId, mintToken));
-			return await globalThis.fetch(request.url, {
-				...init,
-				headers,
-				signal: gatewayCallSignal(init?.signal),
-			});
+			headers.set("x-rivet-token", token);
+			return await globalThis.fetch(request.url, { ...init, headers, signal });
 		},
 		namespace,
 		...(options.poolName === undefined ? {} : { poolName: options.poolName }),
