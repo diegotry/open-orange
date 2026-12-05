@@ -1,14 +1,10 @@
+import type { IncomingHttpHeaders } from "node:http";
+import { STATUS_CODES } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import {
-	type BodyInit as UndiciBodyInit,
-	fetch as undiciFetch,
-	Headers as UndiciHeaders,
-	type HeadersInit as UndiciHeadersInit,
-	type RequestInit,
-} from "undici";
+import { fetch as undiciFetch, Headers as UndiciHeaders, type RequestInit } from "undici";
 
 import {
 	actorGatewayRequest,
@@ -1064,6 +1060,91 @@ function createDisposableCallSignals(
 	};
 }
 
+/**
+ * The answer of a gateway action, read whole. RivetKit reads an action's answer through `ok`,
+ * `status`, `statusText`, `headers.get()` and `arrayBuffer()` only, so an action needs none of
+ * the Request, Response, body streams and body clone that fetch() makes for each call.
+ * https://github.com/rivet-dev/rivet/blob/7d2fda3749f785619883c46aed963fb7b48994e6/rivetkit-typescript/packages/rivetkit/src/client/utils.ts#L150-L290
+ */
+class GatewayActionResponse {
+	readonly body = null;
+	readonly ok: boolean;
+	readonly statusText: string;
+	#headers: UndiciHeaders | undefined;
+
+	constructor(
+		readonly status: number,
+		readonly rawHeaders: IncomingHttpHeaders,
+		readonly bytes: Uint8Array,
+	) {
+		this.ok = status >= 200 && status < 300;
+		this.statusText = STATUS_CODES[status] ?? "";
+	}
+
+	get headers(): UndiciHeaders {
+		if (this.#headers === undefined) {
+			this.#headers = new UndiciHeaders();
+			for (const [name, value] of Object.entries(this.rawHeaders)) {
+				for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) {
+					this.#headers.append(name, item);
+				}
+			}
+		}
+		return this.#headers;
+	}
+
+	async arrayBuffer(): Promise<ArrayBuffer> {
+		return this.bytes.slice().buffer;
+	}
+
+	async text(): Promise<string> {
+		return new TextDecoder().decode(this.bytes);
+	}
+}
+
+/**
+ * Sends one action to the Engine gateway with the Engine dispatcher's request(). A failure rejects
+ * as fetch() rejects: with the signal's reason when the signal aborted, and otherwise with
+ * `TypeError: fetch failed` whose cause is the network error. Rivet's gateway answers actions
+ * itself and never redirects them, so nothing follows a redirect.
+ */
+async function sendGatewayAction(
+	url: URL,
+	token: string,
+	init: Parameters<typeof globalThis.fetch>[1],
+	signal: AbortSignal | undefined,
+): Promise<GatewayActionResponse> {
+	const headers: Record<string, string> = {};
+	const names = new UndiciHeaders(init?.headers as ConstructorParameters<typeof UndiciHeaders>[0]);
+	for (const [name, value] of names) headers[name] = value;
+	headers["x-rivet-token"] = token;
+	const body = init?.body;
+	try {
+		signal?.throwIfAborted();
+		const response = await workerFetchDispatcher().request({
+			body:
+				body === undefined || body === null
+					? null
+					: body instanceof ArrayBuffer
+						? new Uint8Array(body)
+						: (body as Uint8Array),
+			headers,
+			method: (init?.method ?? "GET") as "GET",
+			origin: url.origin,
+			path: `${url.pathname}${url.search}`,
+			signal,
+		});
+		return new GatewayActionResponse(
+			response.statusCode,
+			response.headers,
+			new Uint8Array(await response.body.arrayBuffer()),
+		);
+	} catch (error: unknown) {
+		if (signal?.aborted === true) throw signal.reason;
+		throw new TypeError("fetch failed", { cause: error });
+	}
+}
+
 // RivetKit sends an action as `POST /gateway/<actor ID>/action/<name>`.
 // https://github.com/rivet-dev/rivet/blob/7d2fda3749f785619883c46aed963fb7b48994e6/rivetkit-typescript/packages/rivetkit/src/client/actor-handle.ts#L410-L413
 const gatewayActionPathPattern = /^\/gateway\/[^/]+\/action\//;
@@ -1130,17 +1211,9 @@ export function createRivetActorClient(
 				// code, so the action skips the Worker's fetch() and its Request and Response
 				// wrappers. The stub already waited for the output gate (see ordering.ts), and the
 				// Engine dispatcher is the one the Worker's fetch() uses.
-				const headers = new UndiciHeaders(init?.headers as UndiciHeadersInit | undefined);
-				headers.set("x-rivet-token", token);
 				const ended = startOutboundWork("fetch");
 				try {
-					return (await undiciFetch(request.url, {
-						body: init?.body as UndiciBodyInit | undefined,
-						dispatcher: workerFetchDispatcher(),
-						headers,
-						method: init?.method,
-						signal,
-					})) as unknown as Response;
+					return (await sendGatewayAction(request.url, token, init, signal)) as unknown as Response;
 				} finally {
 					ended?.();
 				}
