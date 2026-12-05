@@ -9,6 +9,7 @@ import {
 import { extendsDurableObject } from "../../../modules/cloudflare-workers/durable-object.js";
 import { fetchAdmittedDurableObjectCall } from "../admission.js";
 import { durableObjectPrivateRoutes } from "../routes.js";
+import { sendDurableObjectRpcAction } from "./action.js";
 import type { DurableObjectGeneration } from "../state.js";
 import {
 	requireDurableObjectStubOrder,
@@ -191,6 +192,7 @@ function startDurableObjectStubOperation(
 			},
 			endpoint: `http://actor${durableObjectPrivateRoutes.rpc}`,
 			fetch: (request) => fetchAdmittedDurableObjectCall(handle, request),
+			sendWithoutBatch: (v8Serialized, signal) => sendDurableObjectRpcAction(handle, v8Serialized, signal),
 		},
 	);
 }

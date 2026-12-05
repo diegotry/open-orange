@@ -17,7 +17,12 @@ import {
 	type LinkedTestWebSocket,
 } from "./test-websocket.js";
 import { callDurableObjectRpc } from "./session.js";
-import { fakeRivetActorHandle, runtimeActorRequest, runtimeActorWebSocket } from "../test-actor-handle.js";
+import {
+	fakeRivetActorHandle,
+	runtimeActorAction,
+	runtimeActorRequest,
+	runtimeActorWebSocket,
+} from "../test-actor-handle.js";
 
 const encoder = new TextEncoder();
 
@@ -197,6 +202,7 @@ async function createStreamingHarness(): Promise<StreamingHarness> {
 	const clientSockets: LinkedTestWebSocket[] = [];
 	const serverSockets: LinkedTestWebSocket[] = [];
 	const handle = fakeRivetActorHandle({
+		action: ({ args, name }) => runtimeActorAction(registration.definition.config, generation, name, args),
 		async fetch(request: Request): Promise<Response> {
 			return runtimeActorRequest(registration.definition.config, generation, request);
 		},

@@ -35,7 +35,8 @@ export default {
 			const message = String((error as Error)?.message ?? error);
 			if (/boom/.test(message)) return "aborted";
 			const cause = (error as Error)?.cause;
-			return `error: ${message}${cause === undefined ? "" : ` (cause: ${String((cause as Error)?.stack ?? cause)})`}`;
+			const retryable = (error as { retryable?: unknown })?.retryable === true ? " [retryable]" : "";
+			return `error: ${message}${retryable}${cause === undefined ? "" : ` (cause: ${String((cause as Error)?.stack ?? cause)})`}`;
 		};
 		for (let round = 0; round < rounds; round++) {
 			const name = `object-${url.searchParams.get("tag") ?? ""}-${round % 3}`;

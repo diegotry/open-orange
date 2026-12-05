@@ -70,6 +70,12 @@ import {
 	handleDurableObjectRpcHttp,
 } from "./rpc/http.js";
 import {
+	answerDurableObjectRpcAction,
+	durableObjectRpcAction,
+	durableObjectRpcRetiredReply,
+	type DurableObjectRpcActionReply,
+} from "./rpc/action.js";
+import {
 	createDurableObjectMethodHandler,
 	durableObjectRpcContinuationParameter,
 } from "./rpc/methods.js";
@@ -224,15 +230,35 @@ async function generationRetiredResponse(request: Request): Promise<Response> {
 	);
 }
 
+// After ctx.abort(), sleep, or destroy retires a generation, or after its storage breaks, it runs no
+// more calls. Workerd gives the next request a new instance once the output gate breaks, and Rivet
+// starts the next generation after the break is reported, so a call that arrives in between is sent
+// again until that generation answers.
+// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/io/io-context.c%2B%2B#L208-L217
+function generationRunsNoCalls(generation: DurableObjectGeneration): boolean {
+	return generation.stateController.retiredSignal.aborted || generation.database?.broken !== undefined;
+}
+
 export function dispatchDurableObjectPrivateRequest(
 	generation: DurableObjectGeneration,
 	request: Request,
 	routes: DurableObjectRouteHandlers,
 ): Response | Promise<Response> {
 	const path = new URL(request.url).pathname;
+	// A claim fetches what an RPC action's method already produced, so a generation that retired
+	// after that method, as after ctx.abort(), still serves it. The route runs no method.
+	if (path === durableObjectPrivateRoutes.rpcClaim) {
+		const claimOnly = new DurableObjectRpcHttpTarget(
+			() => {
+				throw new Error("The Durable Object RPC claim route runs no method");
+			},
+			{ continuations: generation.rpcContinuations },
+		);
+		return handleDurableObjectRpcHttp(request, claimOnly);
+	}
 	// A fetch without a body can be sent again, so it gets the same answer as an RPC batch.
 	if (
-		generation.stateController.retiredSignal.aborted &&
+		generationRunsNoCalls(generation) &&
 		(path === durableObjectPrivateRoutes.rpc ||
 			(path === durableObjectPrivateRoutes.fetch && request.body === null))
 	) {
@@ -251,6 +277,21 @@ export function dispatchDurableObjectPrivateRequest(
 		return disconnectDurableObjectWebSocket(generation, request);
 	}
 	return new Response("Not Found", { status: 404 });
+}
+
+/** The private RPC route's call in the form of an action. See rpc/action.ts. */
+export function dispatchDurableObjectRpcAction(
+	generation: DurableObjectGeneration,
+	bytes: unknown,
+): DurableObjectRpcActionReply | Promise<DurableObjectRpcActionReply> {
+	if (generationRunsNoCalls(generation)) return durableObjectRpcRetiredReply;
+	return answerDurableObjectRpcAction(
+		new DurableObjectRpcHttpTarget(createDurableObjectMethodHandler(generation), {
+			continuations: generation.rpcContinuations,
+		}),
+		generation.rpcContinuations,
+		bytes,
+	);
 }
 
 export function dispatchDurableObjectPrivateWebSocket(
@@ -469,7 +510,13 @@ function createActorDefinition(
 		return generation;
 	};
 	return createRivetActorDefinition({
-		actions: shape.actions,
+		actions: {
+			...shape.actions,
+			[durableObjectRpcAction]: (context, bytes) =>
+				withDurableObjectGeneration(context.vars, (generation) =>
+					dispatchDurableObjectRpcAction(generation, bytes),
+				),
+		},
 		db: durableObjectDatabaseProvider,
 		createVars: async (context) => {
 			if (shape.resetsInProcess) {

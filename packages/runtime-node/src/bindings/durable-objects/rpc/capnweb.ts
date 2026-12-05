@@ -1,9 +1,12 @@
+import { types } from "node:util";
+
 import { errorMessage } from "../../unknown-values.js";
 import capnweb, { type CapnWebRpcTransport, type CapnWebStub } from "./capnweb-module.js";
 
 export type { CapnWebRpcTransport, CapnWebStub };
 
 const {
+	deserialize,
 	newHttpBatchRpcResponse,
 	newHttpBatchRpcSession,
 	newWebSocketRpcSession,
@@ -13,6 +16,137 @@ const {
 } = capnweb;
 
 let activeHttpBatchSessions = 0;
+
+// Expressions that refer to a session's exports, imports, or pipes. Cap'n Web writes a literal array
+// inside another array, so an array that starts with a string is always an expression.
+// https://github.com/cloudflare/capnweb/blob/7702075d4122e6808512ee50acc591310b77da7a/protocol.md
+const sessionExpressions: ReadonlySet<string> = new Set([
+	"export",
+	"import",
+	"pipeline",
+	"promise",
+	"readable",
+	"writable",
+]);
+
+function refersToSession(expression: unknown): boolean {
+	if (Array.isArray(expression)) {
+		if (typeof expression[0] === "string" && sessionExpressions.has(expression[0])) return true;
+		return expression.some(refersToSession);
+	}
+	if (typeof expression === "object" && expression !== null) {
+		return Object.values(expression).some(refersToSession);
+	}
+	return false;
+}
+
+// Two Cap'n Web sessions joined in memory. `observe` sees each message that the first one sends.
+function memoryTransportPair(
+	observe: (message: string) => void,
+): readonly [CapnWebRpcTransport, CapnWebRpcTransport] {
+	const queue = (): { push(message: string): void; receive(): Promise<string> } => {
+		const messages: string[] = [];
+		const waiting: ((message: string) => void)[] = [];
+		return {
+			push(message) {
+				const waiter = waiting.shift();
+				if (waiter === undefined) messages.push(message);
+				else waiter(message);
+			},
+			receive() {
+				const message = messages.shift();
+				return message === undefined
+					? new Promise<string>((resolve) => waiting.push(resolve))
+					: Promise.resolve(message);
+			},
+		};
+	};
+	const toFirst = queue();
+	const toSecond = queue();
+	return [
+		{
+			receive: () => toFirst.receive(),
+			send(message) {
+				observe(message);
+				toSecond.push(message);
+			},
+		},
+		{ receive: () => toSecond.receive(), send: (message) => toFirst.push(message) },
+	];
+}
+
+// Whether Cap'n Web encodes `value` without running any of its code: an error, a plain array, or a
+// plain object (prototype Object.prototype) whose fields are data properties holding primitives or
+// such values, down to Cap'n Web's depth limit. A null-prototype object is not one: Cap'n Web
+// refuses it and converts it to a string for the error message, which can run its code. Cap'n Web reads an error's name,
+// message, enumerable own fields, `cause`, and `errors`, and not its `stack`. Anything else, such
+// as a getter, a Proxy, a Date, a Blob, or a class instance, can run code while it is encoded. The
+// walk reads only property descriptors, so it runs none.
+// https://github.com/cloudflare/capnweb/blob/7702075d4122e6808512ee50acc591310b77da7a/src/serialize.ts#L526-L581
+function encodesAsData(value: unknown, depth: number, seen: Set<object>): boolean {
+	if (typeof value === "function") return false;
+	if (typeof value !== "object" || value === null || depth >= 256 || seen.has(value)) return true;
+	if (types.isProxy(value)) return false;
+	seen.add(value);
+	const prototype: unknown = Object.getPrototypeOf(value);
+	let keys: string[];
+	if (value instanceof Error) {
+		keys = ["name", "message", ...Object.keys(value).filter((key) => key !== "name" && key !== "message" && key !== "stack")];
+		if ("cause" in value) keys.push("cause");
+		if (value instanceof AggregateError) keys.push("errors");
+	} else if (prototype === Object.prototype || prototype === Array.prototype) {
+		keys = Object.keys(value);
+	} else {
+		return false;
+	}
+	return keys.every((key) => {
+		let descriptor: PropertyDescriptor | undefined;
+		for (let owner: object | null = value; owner !== null && descriptor === undefined; owner = Object.getPrototypeOf(owner)) {
+			descriptor = Object.getOwnPropertyDescriptor(owner, key);
+		}
+		if (descriptor === undefined) return true;
+		if (descriptor.get !== undefined || descriptor.set !== undefined) return false;
+		return encodesAsData(descriptor.value, depth + 1, seen);
+	});
+}
+
+/**
+ * Encodes a thrown value as a Cap'n Web session sends an RPC rejection, which is how a batch sends
+ * it: with the same depth limit, and a field that cannot be encoded left out. Undefined when the
+ * value must be sent in a session: it holds anything but data (see `encodesAsData`), which may run
+ * code while it is encoded, so only that session encodes it, once.
+ */
+export async function encodeCapnWebRejection(thrown: unknown): Promise<string | undefined> {
+	if (!encodesAsData(thrown, 0, new Set())) return undefined;
+	let payload: unknown;
+	const [objectSide, callerSide] = memoryTransportPair((message) => {
+		const parsed: unknown = JSON.parse(message);
+		// A rejection, or an abort when the rejection itself cannot be encoded, as in a batch.
+		if (Array.isArray(parsed) && payload === undefined) {
+			if (parsed[0] === "reject") payload = parsed[2];
+			else if (parsed[0] === "abort") payload = parsed[1];
+		}
+	});
+	class Rejecting extends RpcTarget {
+		reject(): never {
+			throw thrown;
+		}
+	}
+	new RpcSession(objectSide, new Rejecting());
+	const caller = new RpcSession(callerSide).getRemoteMain();
+	try {
+		await caller.reject?.();
+	} catch {
+		// The rejection is the point; its encoding was observed on the way.
+	} finally {
+		caller[Symbol.dispose]();
+	}
+	return payload === undefined || refersToSession(payload) ? undefined : JSON.stringify(payload);
+}
+
+export function deserializeCapnWebValue(encoded: string): unknown {
+	return deserialize(encoded);
+}
 
 export type CapnWebHttpBatchSender = (
 	body: string,

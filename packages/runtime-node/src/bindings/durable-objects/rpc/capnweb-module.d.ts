@@ -21,6 +21,8 @@ declare const capnweb: {
 		localMain?: object,
 	) => { getRemoteMain(): CapnWebStub; getStats(): { exports: number; imports: number } };
 	RpcStub: abstract new (...args: never[]) => object;
+	serialize(value: unknown): string;
+	deserialize(value: string): unknown;
 	RpcTarget: abstract new () => object;
 };
 export default capnweb;

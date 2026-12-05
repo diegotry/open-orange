@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { RivetActorHandle } from "../../../internal/rivetkit.js";
 import {
 	DurableObject,
 	RpcStub,
@@ -20,7 +21,13 @@ import {
 	createLinkedTestWebSocketPair,
 	type LinkedTestWebSocket,
 } from "./test-websocket.js";
-import { fakeRivetActorHandle, runtimeActorRequest, runtimeActorWebSocket } from "../test-actor-handle.js";
+import {
+	fakeRivetActorHandle,
+	rivetActionNotFoundError,
+	runtimeActorAction,
+	runtimeActorRequest,
+	runtimeActorWebSocket,
+} from "../test-actor-handle.js";
 
 class GreeterTarget extends RpcTarget {
 	disposals = 0;
@@ -81,6 +88,7 @@ test("routes lazy stub methods through the Rivet actor RPC endpoint", async () =
 	);
 	let resolutions = 0;
 	const handle = fakeRivetActorHandle({
+		action: ({ args, name }) => runtimeActorAction(registration.definition.config, generation, name, args),
 		async fetch(request: Request): Promise<Response> {
 			return runtimeActorRequest(registration.definition.config, generation, request);
 		},
@@ -115,70 +123,125 @@ test("routes lazy stub methods through the Rivet actor RPC endpoint", async () =
 	await disposeDurableObjectGeneration(generation);
 });
 
-function envoyAdmissionRejection(code: string): Response {
+// A call reaches the object as an RPC action, or, on a node without the action, in a Cap'n Web
+// batch request. Rivet rejects either with the same `group.code`: a request gets it in a response,
+// and an action gets it as the RivetKit error of that response.
+type Transport = "action" | "batch";
+
+function rivetError(group: string, code: string, status: number): Error {
+	return Object.assign(new Error(`${group}.${code}`), { code, group, statusCode: status });
+}
+
+function rivetErrorResponse(group: string, code: string, status: number): Response {
 	return Response.json(
-		{ code, group: "envoy", message: "Actor generation does not match" },
-		{ headers: { "x-rivet-error": `envoy.${code}` }, status: 503 },
+		{ code, group, message: `${group}.${code}` },
+		{ headers: { "x-rivet-error": `${group}.${code}` }, status },
 	);
 }
 
-test("resends a stub call that envoy rejected before the object admitted it", async () => {
-	const registrations = createDurableObjectActorDefinitions({
-		classes: new Map([["Counter", Counter]]),
-		deploymentIdentity: "fixture:development",
+// A handle whose calls Rivet answers with `answer`, or with the object's own answer when it is undefined.
+function answeringHandle(
+	transport: Transport,
+	answer: () => { group: string; code: string; status: number } | undefined,
+	object: { action(name: string, args: readonly unknown[]): Promise<unknown>; fetch(request: Request): Promise<Response> },
+): RivetActorHandle {
+	if (transport === "action") {
+		return fakeRivetActorHandle({
+			async action({ args, name }) {
+				const rejection = answer();
+				if (rejection !== undefined) throw rivetError(rejection.group, rejection.code, rejection.status);
+				return await object.action(name, args);
+			},
+		});
+	}
+	return fakeRivetActorHandle({
+		action: async ({ name }) => {
+			throw rivetActionNotFoundError(name);
+		},
+		async fetch(request) {
+			const rejection = answer();
+			if (rejection !== undefined) return rivetErrorResponse(rejection.group, rejection.code, rejection.status);
+			return await object.fetch(request);
+		},
 	});
-	const registration = registrations.values().next().value;
-	assert.ok(registration);
-	const generation = runningDurableObjectGeneration(
-		await registration.definition.config.createVars(),
+}
+
+const unreachableObject = {
+	action: async (): Promise<never> => assert.fail("the object ran the call"),
+	fetch: async (): Promise<never> => assert.fail("the object ran the call"),
+};
+
+for (const transport of ["action", "batch"] as const) {
+	const sentAs = transport === "action" ? "sent as an action" : "sent in a batch";
+
+	test(`resends a stub call that envoy rejected before the object admitted it, ${sentAs}`, async () => {
+		const registrations = createDurableObjectActorDefinitions({
+			classes: new Map([["Counter", Counter]]),
+			deploymentIdentity: "fixture:development",
+		});
+		const registration = registrations.values().next().value;
+		assert.ok(registration);
+		const config = registration.definition.config;
+		const generation = runningDurableObjectGeneration(await config.createVars());
+		// The first call reaches a generation that stopped after a reset, as when an
+		// object restarts while the call is routed.
+		const rejections = ["actor_generation_mismatch", "actor_not_found"];
+		const handle = answeringHandle(
+			transport,
+			() => {
+				const code = rejections.shift();
+				return code === undefined ? undefined : { code, group: "envoy", status: 503 };
+			},
+			{
+				action: (name, args) => runtimeActorAction(config, generation, name, args),
+				fetch: async (request) => await runtimeActorRequest(config, generation, request),
+			},
+		);
+		const namespace = createDurableObjectNamespace<Counter>({
+			className: "Counter",
+			deploymentIdentity: "fixture:development",
+			resolveActor: () => handle,
+		});
+		const stub = namespace.getByName("alice");
+
+		assert.deepEqual(await stub.add(2), { count: 2 });
+		// The object ran the resent call once.
+		assert.deepEqual(await stub.add(3), { count: 5 });
+
+		await disposeDurableObjectGeneration(generation);
+	});
+}
+
+// The action path's case is in action.test.ts, through Orange's RivetKit client.
+test("does not resend a stub call that the object may have run, sent in a batch", async () => {
+	const transport: Transport = "batch";
+	let sends = 0;
+	const unavailable = answeringHandle(
+		transport,
+		() => {
+			sends += 1;
+			return { code: "internal_error", group: "rivetkit", status: 500 };
+		},
+		unreachableObject,
 	);
-	// The first call reaches a generation that stopped after a reset, as when an
-	// object restarts while the call is routed.
-	const rejections = ["actor_generation_mismatch", "actor_not_found"];
-	const handle = fakeRivetActorHandle({
-		async fetch(request: Request): Promise<Response> {
-			const code = rejections.shift();
-			if (code !== undefined) return envoyAdmissionRejection(code);
-			return runtimeActorRequest(registration.definition.config, generation, request);
-		},
-	});
-	const namespace = createDurableObjectNamespace<Counter>({
-		className: "Counter",
-		deploymentIdentity: "fixture:development",
-		resolveActor: () => handle,
-	});
-	const stub = namespace.getByName("alice");
-
-	assert.deepEqual(await stub.add(2), { count: 2 });
-	// The object ran the resent call once.
-	assert.deepEqual(await stub.add(3), { count: 5 });
-
-	await disposeDurableObjectGeneration(generation);
-});
-
-test("does not resend a stub call that the object may have run", async () => {
-	let requests = 0;
-	const unavailable = fakeRivetActorHandle({
-		async fetch(): Promise<Response> {
-			requests += 1;
-			return new Response("unavailable", { status: 503 });
-		},
-	});
 	const unavailableStub = createDurableObjectNamespace<Counter>({
 		className: "Counter",
 		deploymentIdentity: "fixture:development",
 		resolveActor: () => unavailable,
 	}).getByName("alice");
 
-	await assert.rejects(async () => await unavailableStub.add(1), /RPC request failed: 503/);
-	assert.equal(requests, 1);
+	await assert.rejects(
+		async () => await unavailableStub.add(1),
+		/RPC request failed: 500 .*\(rivetkit\.internal_error\)/,
+	);
+	assert.equal(sends, 1);
 
 	// A generation that keeps rejecting the call fails it instead of holding the caller.
-	const rejecting = fakeRivetActorHandle({
-		async fetch(): Promise<Response> {
-			return envoyAdmissionRejection("actor_generation_mismatch");
-		},
-	});
+	const rejecting = answeringHandle(
+		transport,
+		() => ({ code: "actor_generation_mismatch", group: "envoy", status: 503 }),
+		unreachableObject,
+	);
 	const rejectingStub = createDurableObjectNamespace<Counter>({
 		className: "Counter",
 		deploymentIdentity: "fixture:development",
@@ -204,6 +267,7 @@ test("supports RPC properties, callbacks, pipelining, and explicit capability li
 	const clientSockets: LinkedTestWebSocket[] = [];
 	const serverSockets: LinkedTestWebSocket[] = [];
 	const handle = fakeRivetActorHandle({
+		action: ({ args, name }) => runtimeActorAction(registration.definition.config, generation, name, args),
 		async fetch(request: Request): Promise<Response> {
 			return runtimeActorRequest(registration.definition.config, generation, request);
 		},

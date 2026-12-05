@@ -903,7 +903,7 @@ class FacetManager {
 			lifecycles: new Set(),
 			target: {
 				action: async (options) => await (await ready()).action(options),
-				fetch: async (request) => await (await ready()).fetch(request),
+				fetch: async (request, options) => await (await ready()).fetch(request, options),
 				webSocket: async (path) => await (await ready()).webSocket(path),
 			},
 		};

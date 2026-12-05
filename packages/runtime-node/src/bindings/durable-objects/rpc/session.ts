@@ -256,6 +256,7 @@ async function callDurableObjectRpcEnvelope(
 		options.endpoint,
 		encoded,
 		{
+			...(options.sendWithoutBatch === undefined ? {} : { sendWithoutBatch: options.sendWithoutBatch }),
 			fetch: options.fetch,
 			signal: options.signal,
 		},

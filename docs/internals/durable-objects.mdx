@@ -35,8 +35,8 @@ Each discovered class produces one RivetKit actor definition. Its registry
 name is a SHA-256-derived value of the deployment identity and class name, so
 unrelated projects and classes cannot collide. Each actor definition gives
 RivetKit its class name as a display name, which the v3 Engine doesn't store.
-Actor names and keys stay the same. The definition exposes one private alarm action
-plus private route slots for Durable Object `fetch()`, RPC over HTTP or an
+Actor names and keys stay the same. The definition exposes private alarm and RPC
+actions plus private route slots for Durable Object `fetch()`, RPC over HTTP or an
 internal WebSocket, and user WebSockets. The fetch, RPC, and alarm slots are
 implemented. Standard user WebSockets keep the actor awake for their lifetime.
 Accepted sockets, tags, attachments, event methods, and automatic responses are
@@ -54,11 +54,14 @@ otherwise remain pending after its Engine stops.
 
 The registry sets `maxIncomingMessageSize` to 32 MiB instead of RivetKit's
 64 KiB default, the most the Rivet Engine takes in one message from a runner,
-so that a Queues `sendBatch()` fits in one action request. RivetKit checks the
-limit on action requests, queue sends over HTTP, and actor-connect WebSocket
-messages. Orange uses actions only for its own control calls, such as facet
-`abort()` and `delete()`. Durable Object and facet `fetch()`, RPC, and
-WebSocket traffic use raw requests and do not have this limit. See
+so that a Queues `sendBatch()` fits in one action request. It sets
+`maxOutgoingMessageSize` to 32 MiB instead of 1 MiB, so that an RPC action's
+result has the same limit. RivetKit checks the limits on action requests and
+results, queue sends over HTTP, and actor-connect WebSocket messages. Orange
+uses actions for its own control calls, such as facet `abort()` and
+`delete()`, and for method RPC calls without live values (see
+[Method RPC](#method-rpc)). Durable Object and facet `fetch()`, other RPC, and
+WebSocket traffic use raw requests and do not have these limits. See
 [Queues](../modules/queues#registry-message-size).
 
 ## RivetKit pin
@@ -390,9 +393,10 @@ serializer carries the ordinary value graph, and an ordered table carries live
 Cap'n Web values such as functions, RPC targets and stubs, streams, Fetch API
 request/response objects, headers, and Blobs. Encoding deduplicates repeated externals;
 decoding requires every indexed table entry to exist and be consumed. Orange
-does not copy workerd's 32 MiB cap on a serialized value. An HTTP RPC call is
-one Rivet message, so it fails with a `RangeError` over 32 MiB on the wire,
-where binary data counts 4/3 of its size.
+does not copy workerd's 32 MiB cap on a serialized value. An RPC call is one
+Rivet message, so it fails with a `RangeError` over 32 MiB on the wire, where
+binary data counts 4/3 of its size: a Cap'n Web batch and RivetKit's action
+encoding both carry bytes in base64.
 
 Cycles, aliases, `Map`, `Set`, `ArrayBuffer`, typed arrays, dates, regular
 expressions, boxed primitives, errors, and `DOMException` remain pass-by-value.
@@ -404,12 +408,71 @@ buffer. Symbol-keyed properties are dropped, as V8 drops them. Symbols,
 other class instances fail with workerd's `DataCloneError` message. This matches
 what workerd's RPC serializer accepts.
 
-Value-only method exchanges use one short-lived Cap'n Web HTTP batch. The
-caller encodes the input before opening the batch, propagates an optional abort
-signal through the Fetch request, awaits the async result in that same batch,
-decodes it, and disposes the session in a `finally` block. Success, remote
-failure, and cancellation therefore leave no persistent WebSocket or live HTTP
-session.
+A value-only method call is one RivetKit action, `__openorange_rpc`, that
+carries the input envelope's V8 bytes. The action runs the same exchange as the
+private RPC route, so ordering, input and output gates, and `this` do not
+depend on the transport. Neither runs a call on a generation that `ctx.abort()`,
+sleep, or destroy retired, or whose storage broke, as after a critical SQLite
+error: workerd gives the next request a new instance, so the caller sends the
+call again until the actor's next generation answers. It answers with
+the result's V8 bytes, a continuation (see below), or the thrown error in Cap'n
+Web's encoding. The object encodes a thrown error as a Cap'n Web session sends
+a rejection, the way a batch sends it: with Cap'n Web's depth limit, each getter
+read once, and a field that cannot be encoded left out. The answer is one
+Engine message with bytes in base64, as a batch's is. A result that does not
+fit, and an error whose encoding refers to the session, such as one with a Blob
+in a field, stay on the object as a continuation, which the caller claims in a
+Cap'n Web batch. The caller gets what a batch delivers and the method runs
+once. The claim is sent once: the result lives only in the generation that
+answered, so a claim sent again could only reach another one. Cap'n Web takes
+at most 32 Mi UTF-16 code units in one batch message, so on both transports a
+result of about 24 MiB or more fails with Cap'n Web's `TypeError` after the
+method ran.
+
+The caller sends the action again only on refusals that prove that the object
+ran nothing: envoy's `envoy.actor_generation_mismatch` and
+`envoy.actor_not_found`, and a retired generation's answer, for as long as a
+batch request waits for the next generation. The pinned gateway passes envoy's
+refusals on as `guard.actor_stopped_while_waiting`, which it also answers when
+the actor stopped after it took the call, so that code ends an action call with
+the batch path's `RPC request failed` error. RivetKit's client would resend an
+action on gateway errors such as `guard.tunnel_message_timeout`, so the call
+goes through a gateway client with an empty retry budget, which RivetKit sends
+once. Orange's handle resends it only on `actor.not_found`, `actor.starting`,
+and `actor.destroying`, which come before the actor takes a call, and not on
+`actor.stopping` or `actor.dropped_reply`, which RivetKit also answers after
+the method ran. An aborted call rejects with its signal's reason.
+
+The gateway answers `guard.request_timeout` after it waited 45 s for the actor
+to become ready, before it sent the call. When a node dies, the Engine keeps
+the node's actors for as long (its node lost threshold, 40 s, plus 5 s) before
+it starts them on another node, so the caller goes through admission once more,
+and the call runs there. That round resends only refusals made before dispatch,
+as the first one does, so the method still runs once.
+
+A call that lands while the object stops fails with a `retryable` error instead
+of being sent again, because the gateway's answer does not say whether the
+method ran; a distinct pre-dispatch code in the Engine would let the action
+path resend such a call safely. Engine 3.1.2 answers
+`guard.request_outcome_unknown` for a call its actor received before it stopped
+or its node's connection ended, and that error is `retryable` too.
+
+A claim reaches only the generation that kept the result, so when a `ctx.abort()` whose error is too
+large for the action's answer finishes restarting the object first, the caller gets `Durable Object
+RPC continuation is missing, expired, or claimed` instead of that error; the method still ran once.
+During a rollback, the same case reaches an old node with no claim route and fails with `RPC request failed: 404`.
+
+A node on an older Orange has no such action, and RivetKit refuses it with
+`actor.action_not_found` before anything runs. The caller then sends that one
+call in a short-lived Cap'n Web HTTP batch, which every version takes, and keeps
+no record of the refusal: the next call tries the action again, so an object
+that moves between versions in a rolling deploy or a rollback keeps working.
+A call too large for one action also goes in a batch, which fails with the
+message limit. The caller encodes the input before opening the batch,
+propagates an optional abort signal through the Fetch request, awaits the
+async result in that same batch, decodes it, and disposes the session in a
+`finally` block. Success, remote failure, and cancellation therefore leave no
+persistent WebSocket or live HTTP session.
 
 An input containing a live external is rejected before network dispatch. An
 output containing one is detected after the handler has run exactly once and is
@@ -418,9 +481,9 @@ without generation-scoped continuation storage still rejects that output.
 Arbitrary Durable Object method selection is separate from this transport
 exchange and lands with method routing.
 
-Calls select the transport on demand. A value-only input starts with HTTP
-and never opens a WebSocket when the output is also value-only. A live input
-opens a private Cap'n Web WebSocket immediately. If a value-only HTTP call
+Calls select the transport on demand. A value-only input starts with an action
+or HTTP and never opens a WebSocket when the output is also value-only. A live
+input opens a private Cap'n Web WebSocket immediately. If a value-only call
 produces a live output, the actor retains that already-produced envelope under
 a random, single-use continuation token for up to 30 seconds; the client opens
 the private session and claims it without re-executing the handler.

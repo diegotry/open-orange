@@ -12,7 +12,7 @@ import {
 	runningDurableObjectGeneration,
 } from "./registry.js";
 import { DurableObject } from "../../modules/cloudflare-workers/index.js";
-import { fakeRivetActorHandle, runtimeActorRequest } from "./test-actor-handle.js";
+import { fakeRivetActorHandle, runtimeActorAction, runtimeActorRequest } from "./test-actor-handle.js";
 
 test("starts out-of-order arrivals in sequence without waiting for completion", async () => {
 	const coordinator = new DurableObjectOrderCoordinator();
@@ -126,12 +126,6 @@ class OrderedObject extends DurableObject {
 	}
 }
 
-interface PendingFetch {
-	reject(reason?: unknown): void;
-	readonly request: Request;
-	resolve(response: Response): void;
-}
-
 test("orders fetch and RPC across reversed private-route arrival", async () => {
 	OrderedObject.starts.length = 0;
 	const registrations = createDurableObjectActorDefinitions({
@@ -140,28 +134,19 @@ test("orders fetch and RPC across reversed private-route arrival", async () => {
 	});
 	const registration = registrations.values().next().value;
 	assert.ok(registration);
-	const generation = runningDurableObjectGeneration(
-		await registration.definition.config.createVars(),
-	);
-	const pending: PendingFetch[] = [];
+	const config = registration.definition.config;
+	const generation = runningDurableObjectGeneration(await config.createVars());
+	// Holds the first two calls, a fetch and an RPC action, and delivers them in reverse order.
+	const held: (() => void)[] = [];
+	const deliverReversed = <Result>(deliver: () => Promise<Result>): Promise<Result> =>
+		new Promise<Result>((resolve, reject) => {
+			held.push(() => void deliver().then(resolve, reject));
+			if (held.length !== 2) return;
+			for (const release of held.splice(0).reverse()) release();
+		});
 	const handle = fakeRivetActorHandle({
-		fetch(request: Request): Promise<Response> {
-			return new Promise<Response>((resolve, reject) => {
-				pending.push({ reject, request, resolve });
-				if (pending.length !== 2) return;
-				const first = pending.shift();
-				const second = pending.shift();
-				if (first === undefined || second === undefined) {
-					throw new Error("Ordering fixture lost a pending request");
-				}
-				void Promise.resolve(
-					runtimeActorRequest(registration.definition.config, generation, second.request,
-					)).then(second.resolve, second.reject);
-				void Promise.resolve(
-					runtimeActorRequest(registration.definition.config, generation, first.request,
-					)).then(first.resolve, first.reject);
-			});
-		},
+		action: ({ args, name }) => deliverReversed(() => runtimeActorAction(config, generation, name, args)),
+		fetch: (request) => deliverReversed(async () => await runtimeActorRequest(config, generation, request)),
 	});
 	const namespace = createDurableObjectNamespace<OrderedObject>({
 		className: "OrderedObject",

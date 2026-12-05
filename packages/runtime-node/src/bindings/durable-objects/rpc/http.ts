@@ -24,6 +24,14 @@ export type DurableObjectRpcHttpHandler = (
 ) => unknown | Promise<unknown>;
 
 export interface DurableObjectRpcHttpCallOptions {
+	/**
+	 * Sends a call whose envelope has no externals without a Cap'n Web batch. Undefined when the
+	 * object cannot take it that way, and the call goes in a batch instead. See action.ts.
+	 */
+	readonly sendWithoutBatch?: (
+		v8Serialized: Uint8Array,
+		signal: AbortSignal | undefined,
+	) => Promise<DurableObjectRpcHttpResult | undefined>;
 	readonly fetch?: (request: Request) => Response | Promise<Response>;
 	readonly signal?: AbortSignal;
 }
@@ -102,6 +110,17 @@ export class DurableObjectRpcHttpTarget extends DurableObjectRpcTarget {
 		return { envelope: encoded, kind: "value" };
 	}
 
+	/** A result that an RPC action could not carry. See action.ts. */
+	claimContinuation(token: unknown): unknown {
+		if (typeof token !== "string" || token.length === 0) {
+			throw new Error("Durable Object RPC continuation token is invalid");
+		}
+		if (this.#continuations === undefined) {
+			throw new Error("Durable Object RPC continuation is missing, expired, or claimed");
+		}
+		return this.#continuations.claim(token);
+	}
+
 	async releaseContinuation(token: unknown): Promise<boolean> {
 		if (typeof token !== "string" || token.length === 0) {
 			throw new Error("Durable Object RPC continuation token is invalid");
@@ -111,7 +130,7 @@ export class DurableObjectRpcHttpTarget extends DurableObjectRpcTarget {
 	}
 }
 
-function decodeContinuation(value: unknown): DurableObjectRpcContinuation {
+export function decodeContinuation(value: unknown): DurableObjectRpcContinuation {
 	if (typeof value !== "object" || value === null) {
 		throw new Error("Durable Object RPC returned an invalid continuation");
 	}
@@ -156,11 +175,44 @@ function assertFitsRivetMessage(body: string): void {
 	);
 }
 
+// The answers of an object that stopped while a request was in flight, which may have run. A request
+// sent once (an RPC action, or its claim) is not sent again, and fails as workerd fails a call whose
+// connection to the object was lost: workerd marks such a DISCONNECTED error `retryable`, so the
+// caller can choose to send it again.
+// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/jsg/util.c%2B%2B#L227-L231
+// Rivet Engine 3.1.2 answers `guard.request_outcome_unknown` for a request whose actor stopped,
+// or whose node's connection ended, after it received the request.
+// https://github.com/rivet-dev/rivet/blob/a3970853120b1f7ef6df5fe03b64b3ec5b9032cb/engine/packages/pegboard-gateway/src/http_tunnel.rs#L136-L145
+const objectStoppedErrors: ReadonlySet<string> = new Set([
+	"actor.dropped_reply",
+	"actor.stopping",
+	"guard.actor_stopped_while_waiting",
+	"guard.request_outcome_unknown",
+]);
+
+// The `group.code` that Rivet sets on a rejection names the cause, such as storage that is
+// unavailable, so the caller's error keeps it.
+export function durableObjectRpcRequestFailedError(
+	status: number,
+	statusText: string,
+	rivetError: string | undefined,
+	sentOnce = false,
+): Error {
+	const error = new Error(
+		`RPC request failed: ${status} ${statusText}${rivetError === undefined ? "" : ` (${rivetError})`}`,
+	);
+	if (sentOnce && rivetError !== undefined && objectStoppedErrors.has(rivetError)) {
+		Reflect.set(error, "retryable", true);
+	}
+	return error;
+}
+
 async function invokeHttpRpcMethod(
 	endpoint: string,
 	methodName: string,
 	args: readonly unknown[],
 	options: DurableObjectRpcHttpCallOptions,
+	sentOnce = false,
 ): Promise<unknown> {
 	options.signal?.throwIfAborted();
 	const request = new Request(endpoint, { signal: options.signal });
@@ -176,11 +228,11 @@ async function invokeHttpRpcMethod(
 			);
 			if (!response.ok) {
 				await response.body?.cancel();
-				// The `group.code` that Rivet sets on a rejection names the cause, such as storage
-				// that is unavailable, so the caller's error keeps it.
-				const code = response.headers.get("x-rivet-error");
-				throw new Error(
-					`RPC request failed: ${response.status} ${response.statusText}${code === null ? "" : ` (${code})`}`,
+				throw durableObjectRpcRequestFailedError(
+					response.status,
+					response.statusText,
+					response.headers.get("x-rivet-error") ?? undefined,
+					sentOnce,
 				);
 			}
 			const responseBody = await response.text();
@@ -209,6 +261,8 @@ export async function beginDurableObjectRpcHttpEnvelope(
 	if (encoded.externals.length !== 0) {
 		throw new DurableObjectRpcSessionRequiredError("input");
 	}
+	const sent = await options.sendWithoutBatch?.(encoded.v8Serialized, options.signal);
+	if (sent !== undefined) return sent;
 	return decodeHttpExchangeResult(
 		await invokeHttpRpcMethod(endpoint, "exchange", [encoded], options),
 	);
@@ -227,6 +281,20 @@ export async function callDurableObjectRpcHttp(
 		);
 	}
 	return result.value;
+}
+
+/**
+ * Claims a result that an RPC action could not carry. Its error is the object's thrown error. The
+ * caller's `fetch` sends the claim once.
+ */
+export async function claimDurableObjectRpcHttpContinuation(
+	endpoint: string,
+	continuation: DurableObjectRpcContinuation,
+	options: DurableObjectRpcHttpCallOptions,
+): Promise<unknown> {
+	return decodeRpcValue(
+		await invokeHttpRpcMethod(endpoint, "claimContinuation", [continuation.token], options, true),
+	);
 }
 
 export async function releaseDurableObjectRpcHttpContinuation(

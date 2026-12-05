@@ -8,6 +8,7 @@ import {
 import { durableObjectActorKey, durableObjectActorName } from "./actor-routing.js";
 import { durableObjectAlarmAction } from "./alarm-storage.js";
 import { durableObjectOrangeForkActions } from "./orange-fork.js";
+import { durableObjectRpcAction } from "./rpc/action.js";
 import { createDurableObjectIdScope } from "./id.js";
 import { durableObjectNamespaceKey } from "./namespace.js";
 import { runtimeActorRequest } from "./test-actor-handle.js";
@@ -92,6 +93,7 @@ test("generates one deterministic collision-safe Rivet actor per class", () => {
 			durableObjectOrangeForkActions.fork,
 			durableObjectOrangeForkActions.facetsCopied,
 			durableObjectAlarmAction,
+			durableObjectRpcAction,
 		],
 	);
 	assert.equal(

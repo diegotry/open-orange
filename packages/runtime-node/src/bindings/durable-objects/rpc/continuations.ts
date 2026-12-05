@@ -16,10 +16,21 @@ export interface DurableObjectRpcContinuationStoreOptions {
 	readonly ttlMs?: number;
 }
 
+// A result the handler already produced: a value with live externals, which the caller claims in a
+// WebSocket session, or a value or error that an RPC action cannot carry, which the caller claims in
+// a Cap'n Web batch (see action.ts).
+type ContinuationResult =
+	| { readonly envelope: RpcValueEnvelope }
+	| { readonly rejection: unknown };
+
 interface ContinuationEntry {
-	readonly envelope: RpcValueEnvelope;
 	readonly expiresAt: number;
+	readonly result: ContinuationResult;
 	readonly timer: ReturnType<typeof setTimeout>;
+}
+
+async function disposeResult(result: ContinuationResult): Promise<void> {
+	if ("envelope" in result) await disposeRpcValueExternals(result.envelope);
 }
 
 export class DurableObjectRpcContinuationStore {
@@ -39,11 +50,28 @@ export class DurableObjectRpcContinuationStore {
 	}
 
 	retain(envelope: RpcValueEnvelope): DurableObjectRpcContinuation {
-		if (this.#disposed) {
-			throw new Error("Durable Object RPC generation has ended");
-		}
 		if (envelope.externals.length === 0) {
 			throw new Error("Only RPC values with live externals need continuation storage");
+		}
+		return this.#retain({ envelope });
+	}
+
+	/** Keeps a value that an RPC action cannot carry, such as a large one, for the caller to claim. */
+	retainForClaim(envelope: RpcValueEnvelope): DurableObjectRpcContinuation {
+		return this.#retain({ envelope });
+	}
+
+	/**
+	 * Keeps an error that the handler threw and that an RPC action cannot carry, for the caller to
+	 * claim. A claim throws it, so the claiming session sends it as a batch sends a thrown error.
+	 */
+	retainRejection(error: unknown): DurableObjectRpcContinuation {
+		return this.#retain({ rejection: error });
+	}
+
+	#retain(result: ContinuationResult): DurableObjectRpcContinuation {
+		if (this.#disposed) {
+			throw new Error("Durable Object RPC generation has ended");
 		}
 		let token: string;
 		do {
@@ -54,7 +82,7 @@ export class DurableObjectRpcContinuationStore {
 			this.release(token).catch(() => undefined);
 		}, this.#ttlMs);
 		timer.unref();
-		this.#entries.set(token, { envelope, expiresAt, timer });
+		this.#entries.set(token, { expiresAt, result, timer });
 		return { expiresAt, token };
 	}
 
@@ -68,7 +96,8 @@ export class DurableObjectRpcContinuationStore {
 		}
 		this.#entries.delete(token);
 		clearTimeout(entry.timer);
-		return entry.envelope;
+		if ("rejection" in entry.result) throw entry.result.rejection;
+		return entry.result.envelope;
 	}
 
 	async release(token: string): Promise<boolean> {
@@ -76,7 +105,7 @@ export class DurableObjectRpcContinuationStore {
 		if (entry === undefined) return false;
 		this.#entries.delete(token);
 		clearTimeout(entry.timer);
-		await disposeRpcValueExternals(entry.envelope);
+		await disposeResult(entry.result);
 		return true;
 	}
 
@@ -87,7 +116,7 @@ export class DurableObjectRpcContinuationStore {
 		this.#entries.clear();
 		for (const entry of entries) clearTimeout(entry.timer);
 		const results = await Promise.allSettled(
-			entries.map((entry) => disposeRpcValueExternals(entry.envelope)),
+			entries.map((entry) => disposeResult(entry.result)),
 		);
 		const failures: unknown[] = [];
 		for (const result of results) {

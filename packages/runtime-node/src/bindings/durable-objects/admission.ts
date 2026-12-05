@@ -36,25 +36,50 @@ const waitsForNextGeneration: ReadonlySet<string> = new Set([
 ]);
 const retryDelayCapMilliseconds = 250;
 
-export async function fetchAdmittedDurableObjectCall(
-	handle: RivetActorHandle,
-	request: Request,
-): Promise<Response> {
+/**
+ * Sends a Durable Object call again while its answer is an admission rejection, and returns the
+ * first other answer, or the last rejection once the retries run out. `rejectionOf` gives the
+ * `group.code` of an answer that rejects the call, and `discard` frees an answer that is not used.
+ */
+export async function retryDurableObjectAdmission<Answer>(
+	send: () => Promise<Answer>,
+	rejectionOf: (answer: Answer) => string | undefined,
+	discard: (answer: Answer) => Promise<void>,
+	signal: AbortSignal | undefined,
+): Promise<Answer> {
 	const retiredDeadline = Date.now() + retiredGenerationRetryMilliseconds;
 	for (let attempt = 1; ; attempt += 1) {
-		const response = await handle.fetch(request.clone());
-		const rejection = response.headers.get("x-rivet-error") ?? "";
+		const answer = await send();
+		const rejection = rejectionOf(answer);
+		if (rejection === undefined || !admissionRejections.has(rejection)) return answer;
 		const exhausted = waitsForNextGeneration.has(rejection)
 			? Date.now() >= retiredDeadline
 			: attempt >= admissionRetryLimit;
-		if (exhausted || response.status !== 503 || !admissionRejections.has(rejection)) {
-			return response;
+		if (exhausted) return answer;
+		await discard(answer);
+		try {
+			await delay(
+				Math.min(admissionRetryDelayMilliseconds * attempt, retryDelayCapMilliseconds),
+				undefined,
+				{ signal },
+			);
+		} catch (error) {
+			// Node rejects with its own AbortError; the caller gets its signal's reason, as from fetch().
+			throw signal?.aborted === true ? signal.reason : error;
 		}
-		await response.body?.cancel();
-		await delay(
-			Math.min(admissionRetryDelayMilliseconds * attempt, retryDelayCapMilliseconds),
-			undefined,
-			{ signal: request.signal },
-		);
 	}
+}
+
+export function fetchAdmittedDurableObjectCall(
+	handle: RivetActorHandle,
+	request: Request,
+): Promise<Response> {
+	return retryDurableObjectAdmission(
+		() => handle.fetch(request.clone()),
+		(response) => (response.status === 503 ? (response.headers.get("x-rivet-error") ?? undefined) : undefined),
+		async (response) => {
+			await response.body?.cancel();
+		},
+		request.signal,
+	);
 }
