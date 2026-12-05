@@ -1,6 +1,6 @@
 {
   "name": "open-orange",
-  "version": "1.0.8",
+  "version": "1.0.9-rc.1",
   "description": "Cloudflare Workers compatibility layer for Rivet",
   "packageManager": "pnpm@10.34.9",
   "engines": {
