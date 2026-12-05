@@ -3,10 +3,10 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { isRecord } from "../bindings/unknown-values.js";
 
-export const PINNED_RIVETKIT_BRANCH = "v3.1.2-rc.6";
+export const PINNED_RIVETKIT_BRANCH = "v3.1.2-rc.12";
 export const PINNED_RIVETKIT_COMMIT =
-	"7d2fda3749f785619883c46aed963fb7b48994e6";
-export const PINNED_RIVETKIT_VERSION = "3.1.2-rc.6";
+	"3ed3b48f863efa105390382e0e0deb9a642ec926";
+export const PINNED_RIVETKIT_VERSION = "3.1.2-rc.12";
 export const PINNED_RIVETKIT_SUPPORTED_HOSTS =
 	"Linux x64/arm64 (glibc or musl) and macOS x64/arm64";
 
