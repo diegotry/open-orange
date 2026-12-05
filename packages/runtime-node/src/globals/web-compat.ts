@@ -214,6 +214,25 @@ function installBlobStream(): void {
 	});
 }
 
+function installBlobSlice(): void {
+	// Workerd's slice() returns a plain Blob. Node.js 22 returns an internal
+	// TransferableBlob subclass instead, which Durable Object RPC rejects because
+	// Cap'n Web slices a received Blob to set its type. Node.js 24 returns a plain
+	// Blob, so it keeps its own slice().
+	// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/api/blob.c%2B%2B#L201-L210
+	const nativeSlice = NativeBlob.prototype.slice;
+	if (Object.getPrototypeOf(new NativeBlob([]).slice()) === NativeBlob.prototype) return;
+	Object.defineProperty(NativeBlob.prototype, "slice", {
+		value: function slice(this: Blob, ...args: unknown[]): Blob {
+			const sliced: Blob = Reflect.apply(nativeSlice, this, args);
+			// Only the prototype differs, so this keeps the slice's bytes, type and
+			// clone support. Wrapping it in a new Blob would nest one Blob per slice.
+			Object.setPrototypeOf(sliced, NativeBlob.prototype);
+			return sliced;
+		},
+	});
+}
+
 function isInvalidatedRequestError(error: unknown): boolean {
 	return (
 		error instanceof TypeError &&
@@ -260,4 +279,5 @@ function installByobRequestInvalidatedMessage(): void {
 
 installByobRequestInvalidatedMessage();
 installBlobStream();
+installBlobSlice();
 installByteStreamCloseDrain();
