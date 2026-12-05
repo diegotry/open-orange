@@ -1022,6 +1022,41 @@ async function waitForCreatedActor(
 	}
 }
 
+/**
+ * Returns signals that abort with their call's own signal or with `disposed`, whichever aborts
+ * first, like `AbortSignal.any([signal, disposed])`. AbortSignal.any() would make `disposed` the
+ * source of every call's signal, and Node cleans up each collected AbortSignal.any() signal by
+ * walking all the signals that share its source, so every call would cost O(calls not yet
+ * collected). Here each call's controller is tracked weakly and forgotten in O(1).
+ */
+function createDisposableCallSignals(
+	disposed: AbortSignal,
+): (signal: AbortSignal | null | undefined) => AbortSignal {
+	const calls = new Set<WeakRef<AbortController>>();
+	// A controller lives as long as its signal, which undici holds while the call can still abort.
+	const controllers = new WeakMap<AbortSignal, AbortController>();
+	const forget = new FinalizationRegistry<WeakRef<AbortController>>((call) => calls.delete(call));
+	disposed.addEventListener(
+		"abort",
+		() => {
+			for (const call of calls) call.deref()?.abort(disposed.reason);
+			calls.clear();
+		},
+		{ once: true },
+	);
+	return (signal) => {
+		if (signal == null) return disposed;
+		if (signal.aborted || disposed.aborted) return signal.aborted ? signal : disposed;
+		const controller = new AbortController();
+		signal.addEventListener("abort", () => controller.abort(signal.reason), { once: true });
+		controllers.set(controller.signal, controller);
+		const call = new WeakRef(controller);
+		calls.add(call);
+		forget.register(controller, call);
+		return controller.signal;
+	};
+}
+
 export function createRivetActorClient(
 	options: CreateRivetActorClientOptions,
 ): RivetActorClient {
@@ -1030,6 +1065,7 @@ export function createRivetActorClient(
 	// afterwards, fail at once. The local Engine waits for every open gateway call before it exits,
 	// so one call that never ends would hold `orange dev` until the Engine's forced shutdown.
 	const disposed = new AbortController();
+	const gatewayCallSignal = createDisposableCallSignals(disposed.signal);
 	// A bad token lifetime fails at startup, not at the first call.
 	actorTokenDurationSeconds();
 	connectDirectlyToRivetEngine(options.endpoint);
@@ -1077,10 +1113,7 @@ export function createRivetActorClient(
 			return await globalThis.fetch(request.url, {
 				...init,
 				headers,
-				signal:
-					init?.signal == null
-						? disposed.signal
-						: AbortSignal.any([init.signal, disposed.signal]),
+				signal: gatewayCallSignal(init?.signal),
 			});
 		},
 		namespace,
