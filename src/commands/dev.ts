@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { findAdditionalModules, type AdditionalModule } from "../build/additional-modules.js";
 import { bundleWorker } from "../build/bundle-worker.js";
 import { runtimeModuleRewrites } from "../build/rewrite-module-imports.js";
+import { ExpectedFailure, exitWithOutcome } from "../cli/issue-report.js";
 import { createTheme, type Theme } from "../cli/theme.js";
 import {
 	loadWranglerConfiguration,
@@ -573,6 +574,7 @@ export async function runDevCommand(
 		const message = error instanceof Error ? error.message : String(error);
 		const failure = describeFailure(message);
 		reporter.failure(failure.message, failure.hint);
-		return 1;
+		// An ExpectedFailure says what to change, so it is not a bug to report.
+		return error instanceof ExpectedFailure ? exitWithOutcome(1) : 1;
 	}
 }

@@ -14,6 +14,7 @@ import {
 import { rivetControlCredential, rivetToken } from "./rivet-credentials.js";
 import { durableStreamActorName } from "./durable-stream.js";
 import { servicesPoolName, startServices, type ServicesProcess } from "./services-process.js";
+import { connectDirectlyToRivetEngine } from "./worker-fetch-dispatcher.js";
 import {
 	assertPinnedRivetKitBuild,
 	type InstalledRivetKitBuild,
@@ -682,6 +683,10 @@ export function createRivetRegistry(
 	options: CreateRivetRegistryOptions,
 ): RivetRegistry {
 	assertPinnedRivetKitBuild(options.installedBuild);
+	const engineHost = options.engineHost.includes(":")
+		? `[${options.engineHost}]`
+		: options.engineHost;
+	connectDirectlyToRivetEngine(options.endpoint ?? `http://${engineHost}:${options.enginePort}`);
 	const registry = loadRivetKitSpecifier<RivetKitModule>("rivetkit").setup({
 			...(options.endpoint === undefined
 				? {
@@ -716,9 +721,6 @@ export function createRivetRegistry(
 			use: options.use,
 		});
 	let services: ServicesProcess | undefined;
-	const engineHost = options.engineHost.includes(":")
-		? `[${options.engineHost}]`
-		: options.engineHost;
 	return {
 		prometheusMetrics: () => registry.routes.prometheusMetrics(),
 		async shutdown(): Promise<void> {
@@ -1006,6 +1008,7 @@ export function createRivetActorClient(
 	const disposed = new AbortController();
 	// A bad token lifetime fails at startup, not at the first call.
 	actorTokenDurationSeconds();
+	connectDirectlyToRivetEngine(options.endpoint);
 	useTokenWebSocketsForActors();
 	const { createClient } = loadRivetKitSpecifier<RivetKitClientModule>("rivetkit/client");
 	// The control client holds the node's Rivet token. It resolves keys to actor IDs, creates and

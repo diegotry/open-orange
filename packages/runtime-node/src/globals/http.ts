@@ -860,7 +860,7 @@ export async function fetch<Cf = unknown>(
 				duplex: "half",
 			});
 		}
-		return responseFromUndici(await undiciFetch(outgoing, { dispatcher: workerFetchDispatcher }));
+		return responseFromUndici(await undiciFetch(outgoing, { dispatcher: workerFetchDispatcher() }));
 	} finally {
 		ended?.();
 	}

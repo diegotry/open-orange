@@ -7,6 +7,7 @@ import type { AdditionalModuleSearch } from "../build/additional-modules.js";
 import type { ModuleRule } from "../build/bundle-worker.js";
 import { parseHyperdriveConnectionString } from "../../packages/runtime-node/src/bindings/hyperdrive.js";
 import { unsupportedBindingMessage } from "../../packages/runtime-node/src/bindings/unsupported.js";
+import { proxyUrlsFromEnvironment } from "../../packages/runtime-node/src/internal/proxy-variables.js";
 import {
 	nextCloudflareCronTime,
 	parseCloudflareCron,
@@ -21,6 +22,7 @@ import {
 	SUPPORTED_COMPATIBILITY_DATE,
 	SUPPORTED_COMPATIBILITY_FLAGS,
 } from "./profile.js";
+import { ExpectedFailure } from "../cli/issue-report.js";
 import { isRecord } from "../unknown-values.js";
 
 export interface GenerateWranglerTypesOptions {
@@ -410,6 +412,13 @@ function wranglerVersion(): string {
 
 export async function loadWranglerApi(): Promise<WranglerApi> {
 	wranglerApiPromise ??= (async () => {
+		// Wrangler builds a proxy agent from these variables when it loads, and a malformed one
+		// fails with only "Invalid URL". The runtime reads the same variables for a Worker's fetch().
+		try {
+			proxyUrlsFromEnvironment();
+		} catch (error: unknown) {
+			throw new ExpectedFailure(error instanceof Error ? error.message : String(error));
+		}
 		// A non-literal import keeps Wrangler's unpublished internal type package
 		// out of Orange's public declarations while using Wrangler's own resolver.
 		const moduleName: string = "wrangler";

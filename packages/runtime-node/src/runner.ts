@@ -137,6 +137,7 @@ import { setRequestSignalPassthrough } from "./internal/request-signal-passthrou
 import type { WebSocket } from "./globals/websocket.js";
 import { runRuntimeCloseHooks } from "./internal/close-hooks.js";
 import { takeRivetCredentials } from "./internal/rivet-credentials.js";
+import { workerFetchDispatcher } from "./internal/worker-fetch-dispatcher.js";
 import { metricsPortFromEnvironment, startMetricsServer } from "./internal/metrics-server.js";
 import { publishWorkerVarSettings, runtimeSettings } from "./internal/runtime-settings.js";
 
@@ -798,6 +799,8 @@ export async function startRuntime(
 	sessionWorkers: SessionWorkers;
 }> {
 	takeRivetCredentials({ endpoint: message.rivetEndpoint });
+	// Reads the proxy variables now, so a malformed one stops startup instead of the first fetch().
+	workerFetchDispatcher();
 	setRequestSignalPassthrough(message.requestSignalPassthrough === true);
 	const sessionWorkers = new SessionWorkers(message.session);
 	const cronKeyScope = cronActorKeyScope(message.session);

@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { isRecord } from "../bindings/unknown-values.js";
+import { connectDirectlyToRivetEngine } from "./worker-fetch-dispatcher.js";
 
 interface RivetEngineStamp {
 	endpoint: string;
@@ -556,6 +557,7 @@ const engineStartTimeoutMs = 60_000;
  */
 async function ensureRivetEngine(options: StartRivetEngineOptions): Promise<void> {
 	const endpoint = `http://${options.host.includes(":") ? `[${options.host}]` : options.host}:${options.port}`;
+	connectDirectlyToRivetEngine(endpoint);
 	if (await engineIsHealthy(new URL(endpoint))) return;
 	// An Engine of an earlier session can still be stopping. It holds the storage lock until it
 	// exits, so a second Engine would fail with "already in use". Wait for it to exit, or to

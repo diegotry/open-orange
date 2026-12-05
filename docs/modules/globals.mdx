@@ -172,6 +172,44 @@ date or flag. `orange dev` warns about each flag that it does not apply:
 - The encoding and HTTP implementations delegate their substrate behavior to
   Node.js, and conform to the pinned Cloudflare constructors.
 
+#### Outbound proxy
+
+When the environment of `orange dev` or `orange serve` sets `HTTPS_PROXY` or
+`HTTP_PROXY`, the global `fetch()` of your Workers goes through the proxy, as
+undici's `EnvHttpProxyAgent` does. A dynamic Worker's `fetch()` connects
+directly; see [Worker Loader](./worker-loader#compatibility).
+
+```sh
+$ HTTPS_PROXY=http://proxy.internal:3128 NO_PROXY=api.internal orange serve
+```
+
+| Request | Goes to |
+| --- | --- |
+| An `https:` URL | `HTTPS_PROXY`, or `HTTP_PROXY` when only it is set, through a `CONNECT` tunnel. TLS runs inside the tunnel and verifies the target's certificate. |
+| An `http:` URL | `HTTP_PROXY`, as a request with the absolute URL. Without `HTTP_PROXY`, it connects directly. |
+| A host that `NO_PROXY` names | The host directly. |
+
+- The lowercase names `https_proxy`, `http_proxy`, and `no_proxy` also work,
+  and win over the uppercase ones.
+- `NO_PROXY` is a comma-separated list of hosts, each with an optional
+  `:port`. A host also matches its subdomains. `*` matches every host only as
+  the whole value: in `NO_PROXY=localhost,*`, it matches nothing.
+  An IP address matches only itself: a CIDR range such as `10.0.0.0/8` matches
+  nothing. `localhost` goes through the proxy unless `NO_PROXY` names it.
+- A proxy URL is `http://host:port`, `https://host:port`, `socks5://host:port`,
+  or `socks://host:port`, with no path. With `user:password@`, percent-encoded,
+  an HTTP proxy gets them as `Proxy-Authorization: Basic`.
+- When a proxy variable is not a proxy URL, `orange dev` and `orange serve`
+  stop at startup with `OpenOrange cannot use <variable>: it is not a proxy URL`.
+  The error does not show the value.
+- The proxy's response to an `http:` request is the `Response`, also an error
+  status such as `403` or `502`.
+- When the connection to the proxy fails, or the proxy refuses the `CONNECT`
+  tunnel for an `https:` request, `fetch()` rejects with
+  `TypeError: fetch failed`. It does not fall back to a direct connection.
+- An outbound `new WebSocket()` and `cloudflare:sockets` `connect()` connect
+  directly, without the proxy.
+
 #### Streams
 
 - A `ReadableStream` body is used as is, so it locks only when the body is

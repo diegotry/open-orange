@@ -118,6 +118,7 @@ Hello from a dynamic Worker
 | Python modules and compiled `WebAssembly.Module` values | Not supported | Throw a `TypeError`. |
 | `getDurableObjectClass()` | Not supported | Throws a `NotSupportedError`. |
 | `connect()` on an entrypoint, or through a Fetcher `globalOutbound` | Not supported | Throws. |
+| `HTTPS_PROXY`, `HTTP_PROXY`, and `NO_PROXY` | Not supported | The dynamic Worker's VM does not get them, so its `fetch()` connects directly. Your own Workers' `fetch()` uses the proxy, as [Outbound proxy](./globals#outbound-proxy) describes, so a Fetcher `globalOutbound` that calls `fetch()` sends the dynamic Worker's requests through it. |
 | `compatibilityDate`, `compatibilityFlags`, `allowExperimental`, and `limits` | Partial | Accepted and ignored. The dynamic Worker uses the parent's compatibility profile. |
 | `tails` and `streamingTails` | Not supported | Accepted. They receive no events. |
 
