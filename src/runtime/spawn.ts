@@ -122,6 +122,36 @@ function runtimeRunnerPath(): string {
 	throw new Error("OpenOrange runtime runner artifact is missing");
 }
 
+// The runtime keeps each request's and object's context in AsyncLocalStorage. On Node.js 22 that
+// runs on async hooks, which add work to every promise; Node.js 24 uses AsyncContextFrame by
+// default instead. Node.js 22 can turn it on with a flag, so the runner does from 22.9, the first
+// release where AsyncLocalStorage.run() works with it (https://github.com/nodejs/node/issues/54503).
+// An operator who sets either form of the flag in NODE_OPTIONS keeps that choice.
+function asyncContextFrameArgv(): string[] {
+	const [major = 0, minor = 0] = process.versions.node.split(".").map(Number);
+	const flag = "--experimental-async-context-frame";
+	const chosen = [...process.execArgv, ...nodeOptionsTokens(process.env.NODE_OPTIONS ?? "")].some((option) => {
+		// Node.js reads `_` as `-` in an option name, and ignores a value after `=`.
+		const name = option.split("=", 1)[0]?.replaceAll("_", "-");
+		return name === flag || name === "--no-experimental-async-context-frame";
+	});
+	return process.versions.bun === undefined &&
+		major === 22 &&
+		minor >= 9 &&
+		!chosen &&
+		process.allowedNodeEnvironmentFlags.has(flag)
+		? [flag]
+		: [];
+}
+
+// NODE_OPTIONS splits on white space, and a double-quoted token keeps its spaces:
+// https://nodejs.org/download/release/v22.23.0/docs/api/cli.html#node_optionsoptions
+function nodeOptionsTokens(value: string): string[] {
+	return [...value.matchAll(/"((?:\\.|[^"\\])*)"|(\S+)/g)].map((match) =>
+		match[1] === undefined ? (match[2] ?? "") : match[1].replace(/\\(.)/g, "$1"),
+	);
+}
+
 export async function spawnRuntime(
 	options: SpawnRuntimeOptions,
 ): Promise<RuntimeProcess> {
@@ -147,7 +177,10 @@ export async function spawnRuntime(
 		},
 		// The built package runs plain JavaScript. Only a source checkout needs tsx,
 		// and it has tsx installed. Resolve it here, as the child resolves it from the project's directory.
-		execArgv: runnerPath.endsWith(".ts") ? ["--import", import.meta.resolve("tsx")] : [],
+		execArgv: [
+			...(runnerPath.endsWith(".ts") ? ["--import", import.meta.resolve("tsx")] : []),
+			...asyncContextFrameArgv(),
+		],
 		stdio:
 			options.onOutput === undefined
 				? ["ignore", options.stdout === "stderr" ? 2 : "inherit", "inherit", "ipc"]

@@ -311,6 +311,12 @@ The main module and the JavaScript modules differ; see [Deviations](#deviations)
   semantics, and structured-clone host types.
 - A global that keeps its Node.js value behaves as Node.js does. Orange has not
   verified it against workerd.
+- On Node.js 22.9 and later, Orange runs Workers with
+  `--experimental-async-context-frame`, which Node.js 24 turns on by default.
+  `AsyncLocalStorage` then follows Node.js 24: a nested
+  `AsyncResource.runInAsyncScope()` sees the store that was current when the
+  resource was created. To keep Node.js 22's default, set
+  `NODE_OPTIONS=--no-experimental-async-context-frame`.
 - `/bundle` holds the main module as the file `worker`, and no other JavaScript
   module, because Orange bundles them into one.
 - With `preserve_file_names`, a rule module whose import path starts with
