@@ -16,6 +16,10 @@ export interface DurableObjectRegistryLifecycle {
 	// A client that creates actors in another envoy pool of the same Engine,
 	// such as another Worker's pool in a multi-Worker `orange dev` session.
 	clientForPool?(poolName: string): RivetActorClient;
+	// Drains the actors of this node, which then start on another node at their next call. The
+	// clients keep working, so calls reach the actors wherever they run next.
+	drain(): Promise<void>;
+	// Drains the actors, then disposes the clients, which fails the calls that are still running.
 	close(): Promise<void>;
 	prometheusMetrics(): Promise<Response>;
 }
@@ -115,9 +119,12 @@ async function startDurableObjectRegistryOnPort(
 		await registry.shutdown();
 		throw error;
 	}
+	let drainPromise: Promise<void> | undefined;
+	const drain = (): Promise<void> => (drainPromise ??= registry.shutdown());
 	let closePromise: Promise<void> | undefined;
 	return {
 		client,
+		drain,
 		clientForPool(poolName): RivetActorClient {
 			let poolClient = poolClients.get(poolName);
 			if (poolClient === undefined) {
@@ -134,7 +141,7 @@ async function startDurableObjectRegistryOnPort(
 			closePromise ??= (async () => {
 				// Actors drain first, so calls that the drain waits for still reach them. Disposing
 				// the clients then fails the calls that outlive it.
-				await registry.shutdown();
+				await drain();
 				await Promise.all([
 					client.dispose(),
 					...[...poolClients.values()].map((poolClient) => poolClient.dispose()),

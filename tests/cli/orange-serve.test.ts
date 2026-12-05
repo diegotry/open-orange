@@ -265,7 +265,8 @@ test("a deploy closes an accepted WebSocket, and a reconnect through the new run
 		first.child.kill("SIGTERM");
 		const close = await withDeadline(closed, "the client's close after a deploy", 60_000);
 		assert.equal(close.code, 1012, `the client did not get a clean close: ${close.code} ${close.reason}`);
-		await withDeadline(firstExit, "the old runner's exit", 15_000);
+		// The object waits for the silent client for at most Rivet's sleep grace period, 15 s.
+		await withDeadline(firstExit, "the old runner's exit", 30_000);
 
 		const secondPort = await freePort();
 		const second = await startServe(project.directory, engine.endpoint, secondPort);
@@ -729,13 +730,13 @@ test("orange serve deletes the cron jobs of a removed configuration after a rest
 		running.push(first.child);
 		await waitForLiveActorCount(engine, "openorange:cron", 1);
 
-		// The next deploy has no crons and starts on an empty disk.
+		// The next deploy has no crons and starts on another port with an empty disk.
 		const firstExit = exited(first.child);
 		first.child.kill("SIGKILL");
 		await firstExit;
 		await rm(join(directory, ".open-orange"), { force: true, recursive: true });
 		await writeConfig([]);
-		const second = await startServe(directory, engine.endpoint, port);
+		const second = await startServe(directory, engine.endpoint, await freePort());
 		running.push(second.child);
 		await waitForLiveActorCount(engine, "openorange:cron", 0);
 	} finally {

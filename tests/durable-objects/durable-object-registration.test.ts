@@ -129,6 +129,7 @@ test("registers only configured Durable Object exports through the runner", asyn
 						async close(): Promise<void> {
 							registryCloses += 1;
 						},
+						drain: async () => undefined,
 						prometheusMetrics: async () => new Response(""),
 					};
 				},
@@ -202,6 +203,7 @@ test("registers only configured Durable Object exports through the runner", asyn
 								getOrCreate: () => fakeRivetActorHandle(),
 							},
 							close: async () => undefined,
+							drain: async () => undefined,
 							prometheusMetrics: async () => new Response(""),
 						};
 					},

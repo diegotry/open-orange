@@ -707,9 +707,11 @@ export function createRivetRegistry(
 			noWelcome: true,
 			// Orange starts Services itself, as it starts the Engine (see services-process.ts).
 			startServices: false,
+			// `orange dev` stops in seconds. A runner on a cluster waits as long as Rivet gives its
+			// actors to stop, which is RivetKit's default: the Engine's actor stop threshold.
 			shutdown: {
 				disableSignalHandlers: true,
-				gracePeriodMs: 5_000,
+				...(options.endpoint === undefined ? { gracePeriodMs: 5_000 } : {}),
 			},
 			// RivetKit's 64 KiB default caps an action request, such as a Queues sendBatch(). The
 			// Engine takes at most 32 MiB in one message from a runner, so that is the cap.

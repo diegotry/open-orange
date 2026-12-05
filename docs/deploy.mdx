@@ -161,6 +161,21 @@ Kubernetes, AWS ECS, Docker Compose, VMs, Hetzner, Railway, and Render.
 
 </Step>
 
+<Step title="Check readiness from your load balancer" id="self-host-readiness">
+
+Point your load balancer's health check, or your Kubernetes readiness probe, at
+`/cdn-cgi/orange/ready`. A node answers 200 while it serves, and 503 from the
+moment it gets `SIGTERM`, so a rolling restart moves traffic off it. Give each
+node 60 seconds from `SIGTERM` to `SIGKILL`, such as
+`terminationGracePeriodSeconds: 60` on Kubernetes or `docker stop --time 60`.
+
+```sh
+$ curl localhost:8080/cdn-cgi/orange/ready
+ready
+```
+
+</Step>
+
 <Step title="Call the Worker" id="self-host-call-the-worker">
 
 ```sh
@@ -389,6 +404,33 @@ endpoint URL does not carry them, and `RIVET_POOL`, which defaults to
 `default`. A dry run with `--var` or `--secrets-file` adds each one to the
 `docker run` command, and passes each secret as a bare `-e NAME`, so Docker
 reads the value from your shell.
+
+##### Stop a node
+
+`GET` or `HEAD` `/cdn-cgi/orange/ready` answers `200 ready` or `503 draining`
+on the Worker's port, before the Worker sees the request. Cloudflare serves
+every `/cdn-cgi/` path itself, so no Worker owns this path on Cloudflare either.
+`orange serve` stops in this order after `SIGTERM`, or `SIGINT`:
+
+1. The readiness check answers 503 at once. Each response from then on closes
+   its connection, so a client's next request goes through the load balancer
+   again. A WebSocket upgrade gets 503 too, and open WebSockets close with
+   `1012 Service Restart`, so their clients connect again on another node.
+2. The node keeps serving requests while its Durable Objects stop and wake on
+   other nodes. Each object gets up to Rivet's sleep grace period, 15 seconds,
+   to finish its work. Object calls from the node's requests reach the objects
+   on their new nodes.
+3. When no request has reached the node for 10 seconds, or 30 seconds after
+   `SIGTERM`, the node closes its port. Readiness checks do not count as
+   requests. The node finishes the requests it has, with their `waitUntil()`
+   work and that of its WebSocket upgrades, and exits with code 0.
+4. 55 seconds after `SIGTERM`, the node exits with code 1, also when a request
+   never ends.
+
+A request that reaches the node after step 3 gets a refused connection, which
+most load balancers retry on another node. In a multi-Worker deployment, each
+Worker stops on its own, so a call from one Worker to another during the
+drain can fail.
 
 #### Options
 

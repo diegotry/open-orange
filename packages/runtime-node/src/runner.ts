@@ -149,6 +149,7 @@ import {
 	writeUpgradeFailure,
 } from "./internal/network-websockets.js";
 import { drainWebSockets } from "./internal/websocket-drain.js";
+import { isReadinessCheck, RuntimeDrain, writeReadiness } from "./internal/runtime-drain.js";
 import { acceptedWebSocketDrainClosers } from "./bindings/durable-objects/accepted-websocket-host.js";
 import {
 	parseRuntimeParentMessage,
@@ -292,6 +293,9 @@ async function writeResponse(
 		if (coding !== undefined && name === "content-length") continue;
 		response.setHeader(name, value);
 	}
+	// A Worker's `Connection: keep-alive` would keep open a connection that the server closes, such
+	// as one of a stopping runtime. This is the header that Node.js sends without the Worker's.
+	if (!response.shouldKeepAlive) response.setHeader("connection", "close");
 	const setCookies = workerResponse.headers.getSetCookie();
 	if (setCookies.length > 0) {
 		response.setHeader("set-cookie", setCookies);
@@ -975,7 +979,8 @@ export async function startRuntime(
 	// storage bindings, or internal actors. Otherwise the first Cache API call
 	// starts it, so a Worker that never uses the cache does not start a Rivet Engine.
 	const startRegistry = (): Promise<void> => {
-		if (closing) return Promise.reject(new Error("The runtime is shutting down"));
+		// A stopping runtime starts no registry, but the requests it still serves use the one it has.
+		if (closing) return registryStart ?? Promise.reject(new Error("The runtime is shutting down"));
 		registryStart ??= (async () => {
 			process.env.RIVETKIT_STORAGE_PATH = message.rivetStoragePath;
 			registerDevSession(message.rivetStoragePath);
@@ -1137,6 +1142,12 @@ export async function startRuntime(
 			});
 		});
 	}
+	// The actors move to other nodes, and the clients keep calling them there.
+	const drainRegistry = async (): Promise<void> => {
+		closing = true;
+		await registryStart?.catch(() => undefined);
+		await durableObjectRegistry?.drain();
+	};
 	const closeRegistry = async (): Promise<void> => {
 		// Appends need the registry, so they get a moment before it closes.
 		await tailAppender?.close(2_000);
@@ -1159,8 +1170,13 @@ export async function startRuntime(
 		});
 	};
 	const server = createServer((incoming, outgoing) => {
+		if (isReadinessCheck(incoming)) {
+			writeReadiness(outgoing, drain.draining);
+			return;
+		}
 		const startedAt = performance.now();
-		void (async () => {
+		drain.admit(outgoing);
+		const handled = (async () => {
 			try {
 				const requestAbort = new AbortController();
 				incoming.once("aborted", () => requestAbort.abort());
@@ -1221,8 +1237,9 @@ export async function startRuntime(
 				}
 				const dispatch = await worker.dispatch(request, undefined);
 				const sent = writeResponse(outgoing, dispatch.response);
-				// The event and its /tmp live until the response is sent and waitUntil() settles.
-				void Promise.allSettled([sent, dispatch.waitUntil]).then(() => dispatch.end());
+				// The event and its /tmp live until the response is sent and waitUntil() settles. A
+				// stopping runtime keeps its actor clients until then.
+				drain.track(Promise.allSettled([sent, dispatch.waitUntil]).then(() => dispatch.end()));
 				await sent;
 				reportWaitUntil(dispatch.waitUntil);
 			} catch (error: unknown) {
@@ -1230,6 +1247,8 @@ export async function startRuntime(
 				if (!outgoing.headersSent) {
 					outgoing.statusCode = 500;
 					outgoing.setHeader("content-type", "text/plain; charset=utf-8");
+					// The Worker's headers may hold `Connection: keep-alive` from before the error.
+					if (!outgoing.shouldKeepAlive) outgoing.setHeader("connection", "close");
 				}
 				if (outgoing.headersSent) {
 					outgoing.destroy(error instanceof Error ? error : undefined);
@@ -1238,10 +1257,20 @@ export async function startRuntime(
 				}
 			}
 		})();
+		drain.track(handled);
 	});
+	const drain = new RuntimeDrain(() => server.closeIdleConnections());
 	server.on("upgrade", (incoming, socket, head) => {
 		const startedAt = performance.now();
-		void (async () => {
+		// A WebSocket would hold its client on a runtime that stops, so the client opens it again
+		// elsewhere, on a runtime that is ready.
+		drain.arrived();
+		if (drain.draining) {
+			void writeRejectedUpgrade(socket, new Response("draining\n", { status: 503 }));
+			reportRequest(incoming, 503, startedAt);
+			return;
+		}
+		const handled = (async () => {
 			let workerSocket: WebSocket | null = null;
 			try {
 				const request = new Request(requestUrl(incoming, message.host, message.trustForwardedProto === true), {
@@ -1259,6 +1288,8 @@ export async function startRuntime(
 				}
 				const dispatch = await worker.dispatch(request, undefined);
 				reportWaitUntil(dispatch.waitUntil);
+				// A stopping runtime keeps its actor clients until waitUntil() settles.
+				drain.track(dispatch.waitUntil);
 				// The event and its /tmp live until the socket closes and waitUntil() settles.
 				endFetchEventWhenSocketCloses(socket, dispatch.waitUntil, dispatch.end);
 				const response = dispatch.response;
@@ -1284,6 +1315,7 @@ export async function startRuntime(
 				reportRequest(incoming, 500, startedAt);
 			}
 		})();
+		drain.track(handled);
 	});
 	try {
 		await new Promise<void>((resolveListen, rejectListen) => {
@@ -1381,26 +1413,52 @@ export async function startRuntime(
 		sessionWorkers,
 		close(reason): Promise<void> {
 			closePromise ??= (async () => {
+				// The readiness check fails at once, so a load balancer stops sending requests here.
+				drain.begin();
+				const acceptUntil = Date.now() + acceptConnectionsWhileDrainingMs;
 				cronSync.abort();
-				for (const loader of runtimeBindings.workerLoaders) loader.close();
-				const serverClose = new Promise<void>((resolveClose, rejectClose) => {
-					server.close((error) => {
-						if (error === undefined) {
-							resolveClose();
-						} else {
-							rejectClose(error);
-						}
+				// The runtime takes no new connection, and finishes the requests that it has.
+				const closeServer = (): Promise<void> =>
+					new Promise<void>((resolveClose, rejectClose) => {
+						server.close((error) => {
+							if (error === undefined) {
+								resolveClose();
+							} else {
+								rejectClose(error);
+							}
+						});
 					});
-				});
+				// `orange dev` takes no new connection from the stop signal on.
+				const localServerClose = externalEngine ? undefined : closeServer();
 				// Accepted Durable Object sockets drain first, while their actors still run. Without
 				// any, this ends at once.
 				await drainWebSockets(acceptedWebSocketDrainClosers());
+				// Standard sockets cannot move, so they close with 1012 now, before their actors stop
+				// and close them with 1011.
 				const webSocketClose = webSocketUpgrades.close();
+				// With a Rivet cluster, the runtime still serves requests while its actors move to other
+				// nodes. A local Engine stops with this process, so its actors have no node to move to
+				// and nothing balances load here: `orange dev` stops at once, as `wrangler dev` does.
+				if (externalEngine) {
+					await drainRegistry();
+					// While requests still arrive, the load balancer has not seen the failed readiness
+					// check yet, so the runtime keeps serving them. A runtime without requests keeps its
+					// port open too, so the load balancer's next check gets 503, not a refused connection.
+					await drain.quiet(drainQuietPeriodMs, acceptUntil);
+				}
+				// A runtime on a Rivet cluster closes its port only now.
+				const serverClose = localServerClose ?? closeServer();
+				// With a Rivet cluster, the actor clients stay until the requests and their waitUntil()
+				// work end, so their Durable Object calls reach the actors on their new nodes.
+				if (externalEngine) await Promise.all([serverClose, webSocketClose, drain.settled()]);
+				for (const loader of runtimeBindings.workerLoaders) loader.close();
 				const hooksClose = runRuntimeCloseHooks().then((results) => {
 					for (const result of results) {
 						if (result.status === "rejected") send({ ...errorDetails(result.reason), type: "background-error" });
 					}
 				});
+				// Without a cluster, closing the clients fails the requests that still call actors, so
+				// the server closes with them.
 				await Promise.all([
 					serverClose,
 					webSocketClose,
@@ -1430,6 +1488,17 @@ function endFetchEventWhenSocketCloses(
 	void Promise.all([closed, waitUntil]).then(end);
 }
 
+// A stopping runtime gives its actors Rivet's actor stop threshold (30 s by default) to move, and
+// its requests the rest. The operations docs ask for at least 60 s from SIGTERM to SIGKILL, so the
+// runtime exits before that, also when a request never ends.
+const runtimeStopDeadlineMs = 55_000;
+// A load balancer that never stops sending requests keeps a stopping runtime's port open this long,
+// which leaves its last requests 25 s before the deadline.
+const acceptConnectionsWhileDrainingMs = 30_000;
+// A stopping runtime closes its port when no request has arrived for this long, which covers
+// Kubernetes' default readiness probe period of 10 s.
+const drainQuietPeriodMs = 10_000;
+
 export async function runRuntimeProcess(): Promise<void> {
 	let runtime: Awaited<ReturnType<typeof startRuntime>> | undefined;
 	let latestSessionWorkers: RuntimeSessionWorker[] | undefined;
@@ -1457,7 +1526,20 @@ export async function runRuntimeProcess(): Promise<void> {
 	function stop(reason: RuntimeStoppedMessage["reason"]): Promise<void> {
 		stopping ??= (async () => {
 			if (runtime !== undefined) {
-				await runtime.close(reason);
+				const closed = runtime.close(reason).then(() => true);
+				let deadline: NodeJS.Timeout | undefined;
+				const expired = new Promise<false>((resolveExpired) => {
+					deadline = setTimeout(() => resolveExpired(false), runtimeStopDeadlineMs);
+				});
+				const stoppedInTime = await Promise.race([closed, expired]);
+				clearTimeout(deadline);
+				if (!stoppedInTime) {
+					send({
+						message: `OpenOrange runtime did not finish its requests and move its actors within ${runtimeStopDeadlineMs / 1_000} s of ${reason === "parent" ? "the stop request" : reason}, so it exits now`,
+						type: "warning",
+					});
+					process.exitCode = 1;
+				}
 			}
 			// `orange dev` exits after this process, so the Engine must exit first.
 			await stopRivetEngineAfterLastDevSession();

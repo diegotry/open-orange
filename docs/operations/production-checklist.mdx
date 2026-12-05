@@ -51,7 +51,9 @@ $ orange deploy --cluster <cluster> --pool <pool> --build <build-id>
 ## Self-host
 
 Pass `RIVET_ENDPOINT` as a secret, raise `RIVET_NODE_VERSION` on every deploy, and upgrade the
-Rivet Engine before OpenOrange.
+Rivet Engine before OpenOrange. Point your load balancer at the
+[readiness check](../deploy#self-host-readiness), so a rolling restart moves traffic off a node
+before it stops.
 
 ## Learn more
 
