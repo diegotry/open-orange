@@ -81,9 +81,16 @@ export function checkDurableObjectMatrix(
 	const declarations = inventoryValue.declarations.filter(
 		isDurableObjectDeclaration,
 	);
-	const expectedKeys = new Set(declarations.map(declarationKey));
+	// Declarations of one name merge, as in TypeScript: workerd declares SqlStorageCursor as a
+	// class and as an interface that adds Disposable. Their members are checked together.
+	const membersByKey = new Map<string, Set<string>>();
 	for (const declaration of declarations) {
-		const key = declarationKey(declaration);
+		const members = membersByKey.get(declarationKey(declaration)) ?? new Set<string>();
+		for (const member of declaration.members ?? []) members.add(memberKey(member));
+		membersByKey.set(declarationKey(declaration), members);
+	}
+	const expectedKeys = new Set(membersByKey.keys());
+	for (const [key, expectedMembers] of membersByKey) {
 		const entry = value.declarations[key];
 		if (
 			!isRecord(entry) ||
@@ -96,7 +103,6 @@ export function checkDurableObjectMatrix(
 			continue;
 		}
 
-		const expectedMembers = new Set((declaration.members ?? []).map(memberKey));
 		for (const expectedMember of expectedMembers) {
 			if (!decision(entry.members[expectedMember])) {
 				errors.push(

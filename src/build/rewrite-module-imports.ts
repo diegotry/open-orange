@@ -40,6 +40,10 @@ const runtimeModules: Readonly<Record<string, RuntimeModule>> = {
 		artifact: "cloudflare-br",
 		source: "modules/cloudflare-br/index.ts",
 	},
+	"cloudflare:durable-objects": {
+		artifact: "cloudflare-durable-objects",
+		source: "modules/cloudflare-durable-objects/index.ts",
+	},
 	"cloudflare:email": {
 		artifact: "cloudflare-email",
 		source: "modules/cloudflare-email/index.ts",

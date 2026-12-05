@@ -1,6 +1,11 @@
 import { Buffer } from "node:buffer";
 import nodeUtil, { format } from "node:util";
 
+// Sets promisify.custom on the timers, so util.promisify(setTimeout) without an import of
+// node:timers/promises still returns its setTimeout.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/node/util.ts#L55-L57
+import "./timers-promises.js";
+
 // Node.js 23 removed these deprecated helpers. workerd still provides them, so Worker code that
 // calls them keeps working.
 // https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/node/util.ts#L58-L100

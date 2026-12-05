@@ -55,6 +55,7 @@ import {
 	type Capability,
 	type LookupRules,
 } from "../rpc/loopback.js";
+import { reasonPhrase } from "../internal/reason-phrase.js";
 
 // The Worker that service bindings call into. Service bindings are created
 // before the Worker module loads, so they resolve it lazily.
@@ -193,7 +194,9 @@ class EntrypointCapability implements Capability {
 	call(path: readonly string[], args: readonly unknown[] | undefined): CallOutcome {
 		let instance: EntrypointInstance;
 		try {
-			instance = instantiate(this.services, this.name, this.props);
+			// Each call is a JS RPC event that tail Workers see, named by its method.
+			// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/tests/js-rpc-rejected-pipeline-test-tail.js#L17-L27
+			instance = instantiate(this.services, this.name, this.props, { rpcMethod: path[0] ?? "", type: "jsrpc" });
 		} catch (error: unknown) {
 			return failedOutcome(error);
 		}
@@ -240,6 +243,11 @@ class EntrypointCapability implements Capability {
 	}
 
 	dispose(): void {}
+}
+
+/** A capability whose every call is a new event of the named entrypoint, with `props`. */
+export function entrypointCapability(services: LoopbackServices, name: string, props: unknown): Capability {
+	return new EntrypointCapability(services, name, props);
 }
 
 function missingMethod(name: string): TypeError {
@@ -366,7 +374,17 @@ export async function fetchEntrypoint(
 	else callerSignal.addEventListener("abort", onAbort, { once: true });
 	try {
 		const response = await Promise.race([handled, aborted.promise]);
-		if (response.status === 101) return response;
+		// The caller reads the reason phrase that workerd sends over HTTP as its statusText.
+		const statusText = reasonPhrase(response.status, response.statusText);
+		if (response.status === 101) {
+			if (response.webSocket === null) return response;
+			return new Response(null, {
+				headers: response.headers,
+				status: 101,
+				statusText,
+				webSocket: response.webSocket,
+			});
+		}
 		// Workerd sends a manually encoded body as it is, and the caller's
 		// fetch() decodes it.
 		const coding = manualBodyCoding(response);
@@ -379,7 +397,7 @@ export async function fetchEntrypoint(
 			return new Response(null, {
 				headers: response.headers,
 				status: response.status,
-				statusText: response.statusText,
+				statusText,
 			});
 		}
 		const reader = readerOf(body);
@@ -408,7 +426,7 @@ export async function fetchEntrypoint(
 					reader.cancel(reason).catch(() => undefined);
 				},
 			}),
-			{ headers: response.headers, status: response.status, statusText: response.statusText },
+			{ headers: response.headers, status: response.status, statusText },
 		);
 	} finally {
 		callerSignal.removeEventListener("abort", onAbort);
@@ -477,7 +495,7 @@ export interface ServiceScheduledResult {
 
 // `Fetcher.scheduled()`: the time defaults to now and the cron to an empty string.
 // https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/api/http.c%2B%2B#L2753
-async function scheduledEntrypoint(
+export async function scheduledEntrypoint(
 	services: LoopbackServices,
 	name: string,
 	options: unknown,
@@ -540,7 +558,7 @@ function wireBytes(value: unknown): Uint8Array {
 	throw new TypeError("serializedBody must be an ArrayBuffer or a view of one");
 }
 
-async function queueEntrypoint(
+export async function queueEntrypoint(
 	services: LoopbackServices,
 	name: string,
 	queueName: string,

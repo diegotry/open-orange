@@ -91,7 +91,7 @@ $ curl -d hello localhost:8787
 | `atob`, `btoa`, `ByteLengthQueuingStrategy`, `CountQueuingStrategy`, `CustomEvent`, `queueMicrotask`, `TextDecoder`, `TextEncoder`, and `WebSocketRequestResponsePair` | Supported | |
 | The other 68 globals, such as `fetch`, `Headers`, `Request`, `Response`, `URL`, `URLSearchParams`, `Blob`, `FormData`, `DOMException`, `Event`, the streams, `crypto`, `console`, `performance`, `structuredClone`, `WebAssembly`, `WebSocket`, `WebSocketPair`, `caches`, `HTMLRewriter`, `scheduler`, and the four timer functions | Partial | Each family has its own section below. |
 | `Body`, `ExtendableEvent`, `FetchEvent`, `origin`, `ScheduledEvent`, and `TailEvent` | Not supported | See [The global manifest](#the-global-manifest). |
-| `URL.createObjectURL()` | Not supported | See [Deviations](#deviations). |
+| `URL.createObjectURL()` and `URL.revokeObjectURL()` | Not supported | Each throws `URL.createObjectURL() is not implemented` (or `revokeObjectURL`), as on workerd. |
 | `compatibility_date` and `compatibility_flags` | Partial | One fixed profile. See [Compatibility date and flags](#compatibility-date-and-flags). |
 | `node:fs` `/bundle` | Partial | Lists Wasm, Data, and Text modules under Wrangler's names. See [Uploaded modules in /bundle](#uploaded-modules-in-bundle). |
 
@@ -121,8 +121,10 @@ installs a manifest with exactly those names.
   `DOMException`, `Event`, `ReadableStream`, `WritableStream`,
   `TransformStream`, `console`, and the four timer functions are backed by
   pinned Undici or Node.js primitives.
-- `performance` and `structuredClone()` use the captured Node.js web-platform
-  implementations. `WebAssembly` exposes the captured Node.js namespace.
+- `performance` uses the captured Node.js implementation. `structuredClone()`
+  converts its arguments as workerd does, then clones with the captured Node.js
+  implementation. It is a method of the global's prototype, as on workerd.
+  `WebAssembly` exposes the captured Node.js namespace.
 - The runtime captures the Node.js constructors and functions before it
   installs the Cloudflare manifest, so the HTTP substrate, Cap'n Web, and
   RivetKit keep using compatible host primitives.
@@ -146,6 +148,7 @@ date or flag. `orange dev` warns about each flag that it does not apply:
 | `global_fetch_strictly_public` and `global_fetch_private_origin` | No warning. Orange has no Cloudflare zone, so global `fetch()` always goes to the public network, as `global_fetch_strictly_public` asks. |
 | `request_signal_passthrough` and `no_request_signal_passthrough` | Applied. With `request_signal_passthrough`, a copy of an incoming request also follows its client's disconnect. Without it, the default, a copy passed to a subrequest or over RPC does not. |
 | `assets_navigation_prefers_asset_serving` and `assets_navigation_has_no_effect` | Applied. See [Static assets](./assets). |
+| `temporal` and `no_temporal` | Applied. `Temporal` and `Date.prototype.toTemporalInstant` are on by default, from Node.js on Node.js 26 and from `temporal-polyfill` on older Node.js. With `no_temporal`, Orange removes both before the Worker runs. |
 | Any other flag | Ignored. `orange dev` prints the warning above. |
 
 #### HTTP
@@ -221,6 +224,11 @@ $ HTTPS_PROXY=http://proxy.internal:3128 NO_PROXY=api.internal orange serve
 - A byte `ReadableStream` that does not set `autoAllocateChunkSize` gets
   workerd's default of 4096 bytes, so a default read still exposes
   `controller.byobRequest`.
+- `CompressionStream`, `DecompressionStream`, `TextEncoderStream`, and
+  `TextDecoderStream` are `TransformStream` subclasses, as in workerd. A
+  compression write runs the codec at once and settles without a reader, and
+  its readable supports BYOB reads. `DecompressionStream` rejects bytes after
+  the end of the compressed data and a `close()` before it.
 
 #### WebSockets
 
@@ -242,8 +250,9 @@ $ HTTPS_PROXY=http://proxy.internal:3128 NO_PROXY=api.internal orange serve
 
 `crypto` delegates standard Web Crypto operations to Node.js. It adds the
 Cloudflare extensions that the current Workers types use:
-`subtle.timingSafeEqual()`, and streaming SHA-1, SHA-256, SHA-384, and SHA-512
-digests through `crypto.DigestStream`.
+`subtle.timingSafeEqual()`, and streaming digests through `crypto.DigestStream`:
+MD5, SHA-1, SHA-256, SHA-384, SHA-512, CRC32, CRC32C, and CRC64NVME, over byte
+and string chunks, with `toWellFormed` and a BigInt `bytesWritten`.
 
 #### Timers and microtasks
 
@@ -304,7 +313,42 @@ The main module and the JavaScript modules differ; see [Deviations](#deviations)
   attempts keep running, and the first to connect wins. Workerd tries one
   address at a time, and moves on only when a connect fails
   ([kj](https://github.com/capnproto/capnproto/blob/be8fbe7bc7ad6c5cc8106385a1919df7222b1e5e/c%2B%2B/src/kj/async-io-unix.c%2B%2B#L1636-L1671)).
-- `URL.createObjectURL()` throws `URL.createObjectURL is not implemented yet.`
+- `MessagePort.postMessage()` accepts a message that holds a
+  `SharedArrayBuffer`, and the receiving port gets the same shared memory.
+  Workerd throws `TypeError: SharedArrayBuffer is unsupported with MessagePort`.
+- `node:url` exports Node.js's `URL` and `URLSearchParams` classes, not the
+  globals. Its `URL` still accepts a global `URL` in `instanceof` and
+  `url.format()`.
+- `structuredClone()` and `postMessage()` do not run getters while they look
+  for a `URL`, `URLSearchParams`, `URLPattern`, or search-params iterator to
+  refuse, so one that only a getter returns is refused with Node.js's
+  `DataCloneError` message or, for `URLSearchParams`, copied as an empty
+  object. Workerd refuses each with `Could not serialize object of type`.
+- `ReadableStream`, `WritableStream`, and `TransformStream` accept a
+  `highWaterMark` of `Infinity`. Workerd converts the `highWaterMark` to an
+  integer and throws `TypeError` for `Infinity`.
+- `pipeTo()` and `pipeThrough()` between two `IdentityTransformStream` or
+  `FixedLengthStream` objects deliver the data and propagate errors in both
+  directions. Workerd rejects them with `Inter-TransformStream
+  ReadableStream.pipeTo() is not implemented.`
+- `HTMLRewriter` accepts selectors of any nesting depth. Workerd rejects a
+  selector nested more than 256 levels deep.
+- `eval()` and `new Function()` work while a Worker handles an event. Workerd
+  allows them only while the Worker starts, and throws `EvalError: Code
+  generation from strings disallowed for this context` after.
+- `crypto.subtle` has Node.js's modern algorithms (ML-DSA, ML-KEM,
+  ChaCha20-Poly1305, SHA-3), its `raw-public`, `raw-private`, `raw-seed`, and
+  `raw-secret` key formats, and `SubtleCrypto.supports()`. Workerd refuses
+  them with `NotSupportedError` unless the `webcrypto_modern_algorithms` flag
+  is on.
+- `crypto.subtle` accepts a SHA-3 hash in HMAC, RSA-PSS, ECDSA, HKDF, and
+  PBKDF2, as Node.js does. Workerd allows SHA-3 only in `digest()` and throws
+  `NotSupportedError` for the others.
+- Timers and `scheduler.wait()` have no limit on how many are active at once.
+  Workerd throws `QuotaExceededError` past 10,000 active timeouts per event.
+- `crypto.subtle.digest()` with `TurboSHAKE256` accepts any
+  `domainSeparation` from 1 to 127. Workerd supports only 31 and throws
+  `NotSupportedError` for the others.
 - These are not implemented: Cloudflare-specific outbound request metadata,
   some Cloudflare crypto algorithms, exact stream queuing semantics, exact
   timer delays, scheduling and resource-limit behavior, performance-entry
@@ -317,6 +361,16 @@ The main module and the JavaScript modules differ; see [Deviations](#deviations)
   `AsyncResource.runInAsyncScope()` sees the store that was current when the
   resource was created. To keep Node.js 22's default, set
   `NODE_OPTIONS=--no-experimental-async-context-frame`.
+- `DOMException` has the shape of workerd's V8 implementation, which follows
+  WebIDL: `name`, `message`, and `code` are prototype getters, and instances are
+  native errors (`Error.isError()` is `true`). Workerd's default C++ class makes
+  them own enumerable properties of each instance instead. Orange does not
+  define `QuotaExceededError`.
+- `structuredClone()` clones a `DOMException` whose stack or other own
+  properties refer back to it. Workerd's V8 implementation throws
+  `Error: Unable to deserialize cloned data.` for one.
+- `structuredClone()` of a `DOMException` copies its other own properties only
+  when it is the value itself, not when it is nested in the value.
 - `/bundle` holds the main module as the file `worker`, and no other JavaScript
   module, because Orange bundles them into one.
 - With `preserve_file_names`, a rule module whose import path starts with

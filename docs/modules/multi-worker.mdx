@@ -138,12 +138,12 @@ $ curl localhost:8787/login/Ada%21
 | Feature | Status | Notes |
 | --- | --- | --- |
 | Service binding `fetch()` | Supported | |
-| Service binding JS RPC | Partial | Errors keep their type, message, and own properties, and are marked `remote`. Upstream `js-rpc-test` passes 28 of 33. |
+| Service binding JS RPC | Partial | Stubs, RPC promises, pipelining, disposal, streams, and `AbortSignal` behave as in one process. Errors keep their type, message, and own properties, and are marked `remote`. Upstream `js-rpc-test` passes 29 of 35. |
 | Named entrypoints | Partial | Work. The upstream `namedServiceBinding` test hangs. |
 | `props` | Supported | They reach `ctx.props`. |
 | `connect()` | Supported | To this Worker or another Worker of the session. |
 | WebSocket upgrade to another Worker | Not supported | Throws. Connect to that Worker's own URL instead. |
-| `queue()` and `scheduled()` on a binding | Partial | Work on a binding to this Worker. To another Worker, they reject. |
+| `queue()` and `scheduled()` on a binding | Supported | To this Worker or another Worker of the session. |
 | Workers in separate `orange dev` processes | Not supported | They do not find each other. |
 | Several Workers in one `orange deploy` | Not supported | The difference most projects hit: `orange deploy` ships one Worker, so on a runner pool a binding to another Worker has nothing to reach. To deploy Workers that call each other, see [Several Workers in one deployment](#several-workers-in-one-deployment). |
 | Dispatch namespace `get(name)` | Supported | A missing Worker throws `Worker not found.` |
@@ -179,8 +179,12 @@ $ curl localhost:8787/login/Ada%21
 - Under `orange dev`, each Worker serves its actors from its own envoy pool,
   so a Durable Object with `script_name` runs in the Worker that exports its
   class.
-- JS RPC to another Worker uses the same transport as Durable Object RPC.
-  Unlike a Durable Object stub, a failed call does not break the service stub.
+- JS RPC, `queue()`, and `scheduled()` to another Worker go over one
+  Cap'n Web WebSocket session per runtime of the session. A stub, an
+  `RpcTarget`, or a function crosses as a reference to the sending runtime,
+  so calls on it run there. A stream crosses as a reference too, so a callee
+  can keep or return a stream it receives. Unlike a Durable Object stub, a
+  failed call does not break the service stub.
 - `connect()` to another Worker opens a raw tunnel to the callee's handler,
   so TCP half-close and backpressure carry over. In a Durable Object, the
   call waits on the output gate.
@@ -265,12 +269,13 @@ These add to the [Compatibility](#compatibility) table.
 
 - A WebSocket upgrade through a service binding to another Worker throws
   ``OpenOrange does not yet forward WebSocket upgrades through a service binding to Worker "<name>". Connect to that Worker's own URL instead.``
-- `queue()` and `scheduled()` through a binding to another Worker reject with
-  a `TypeError`: `queue() can't reach another Worker of the session` or
-  `scheduled() can't reach another Worker of the session`.
-- Upstream `js-rpc-test` fails `disposal` (not implemented),
-  `namedServiceBinding` and `portAbortCall` (they hang), `sendStubOverRpc`,
-  and `serializeHttpTypes`.
+- Upstream `js-rpc-test` fails `namedServiceBinding` (Orange does not cancel
+  a call that hangs), `rpcStreamLength` (a stream from `new Response(text)`
+  has no known length), `serializeRequestAndResponseCfWithToJson` (a
+  `Response` has no `cf`), and `sendStubOverRpc` and `serializeHttpTypes`
+  (they need the `rpc_params_transfer_stubs` and `fetch_legacy_url` flags).
+  Orange accepts the deep property path that `stubDepthLimitTest` expects to
+  fail.
 
 #### Conformance
 

@@ -1,4 +1,7 @@
 import { reportError } from "../../../globals/global-scope.js";
+import { isPromise } from "node:util/types";
+
+import { finishEventTrace, startEventTrace, tailTracing } from "../../../internal/tail-trace.js";
 import {
 	currentDurableObjectOutputGate,
 	holdOutgoingFrames,
@@ -138,7 +141,28 @@ export function createDurableObjectMethodHandler(
 					if (typeof member !== "function") {
 						throw new TypeError(`"${call.methodName}" is not a function.`);
 					}
-					return Reflect.apply(member, generation.instance, [...call.args]);
+					// With no tail consumer, the call has nothing to trace.
+					if (!tailTracing()) return Reflect.apply(member, generation.instance, [...call.args]);
+					// Each call is its own traced event. As for a Worker's RPC call, an error the
+					// method throws goes back to the caller and is not an exception of the event.
+					const trace = {};
+					startEventTrace(trace, { rpcMethod: call.methodName, type: "jsrpc" }, generation.className);
+					let result: unknown;
+					try {
+						result = Reflect.apply(member, generation.instance, [...call.args]);
+					} catch (error: unknown) {
+						finishEventTrace(trace);
+						throw error;
+					}
+					if (isPromise(result)) {
+						result.then(
+							() => finishEventTrace(trace),
+							() => finishEventTrace(trace),
+						);
+					} else {
+						finishEventTrace(trace);
+					}
+					return result;
 				}),
 			);
 		} catch (error) {

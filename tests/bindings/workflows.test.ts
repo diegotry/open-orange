@@ -454,6 +454,8 @@ describe("Workflow bindings through orange dev", () => {
 				]),
 				create("past", [{ inMs: -5_000, kind: "sleepUntil", name: "s" }]),
 				create("unserializable", [{ kind: "do", name: "fn", returns: "function" }, { kind: "do", name: "next" }]),
+				create("array-with-function", [{ kind: "do", name: "fn", returns: "array-with-function" }]),
+				create("class-instance", [{ describe: true, kind: "do", name: "point", returns: "class-instance" }]),
 				// Cloudflare caps a step's output at 1 MiB. Orange's bound is Rivet's 128 MiB commit.
 				create("large", [{ bytes: 2 * 1024 * 1024 + 1_000, kind: "do", name: "big", returns: "bytes" }]),
 				create("too-large", [
@@ -491,6 +493,22 @@ describe("Workflow bindings through orange dev", () => {
 				status: "errored",
 			});
 			assert.equal(await count("unserializable", "next"), 0);
+			// workerd 1.20261123.1 clones a step's result before it stores it, so a function on an array
+			// fails the step instead of being dropped.
+			assert.deepEqual(await statusUntil("array-with-function", terminal), {
+				error: {
+					message:
+						'The execution of the Workflow instance was terminated, as the step "fn" returned a value which is not serialisable',
+					name: "WorkflowFatalError",
+				},
+				output: null,
+				status: "errored",
+			});
+			// workerd refuses a class instance with DataCloneError. Orange passes on a plain object.
+			assert.deepEqual(await statusUntil("class-instance", terminal), {
+				output: { instanceId: "class-instance", results: [{ constructor: "Object", value: { x: 1 } }] },
+				status: "complete",
+			});
 			assert.equal((await statusUntil("large", terminal)).status, "complete");
 			const tooLarge = await statusUntil("too-large", terminal);
 			assert.equal(tooLarge.status, "errored");

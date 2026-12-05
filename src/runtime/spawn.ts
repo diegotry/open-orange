@@ -33,6 +33,7 @@ export interface SpawnRuntimeOptions {
 	durableObjectManifest?: RuntimeDurableObjectManifest;
 	host: string;
 	requestSignalPassthrough?: boolean;
+	noTemporal?: boolean;
 	// `orange serve`: request.url takes its scheme from X-Forwarded-Proto.
 	trustForwardedProto?: boolean;
 	normalizedConfiguration: string;
@@ -284,6 +285,7 @@ export async function spawnRuntime(
 			: { durableObjectManifest: options.durableObjectManifest }),
 		host: options.host,
 		...(options.requestSignalPassthrough === true ? { requestSignalPassthrough: true } : {}),
+		...(options.noTemporal === true ? { noTemporal: true } : {}),
 		...(options.trustForwardedProto === true ? { trustForwardedProto: true } : {}),
 		...(options.onRequest === undefined ? {} : { reportRequests: true }),
 		moduleRewrites: { ...runtimeModuleRewrites() },

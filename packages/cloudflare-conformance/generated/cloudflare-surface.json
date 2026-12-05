@@ -2,11 +2,12 @@
 	"schemaVersion": 1,
 	"source": {
 		"path": "cloudflare-runtime.d.ts",
-		"sha256": "8d7e84062544558d50da8bb2ccf33492dff11a0659de305987513136a9a279cc",
+		"sha256": "39de62867f0676ed1453e343e2a28359e261ede535f8b6259ce8d96d6f1c30bf",
 		"typescriptVersion": "5.9.3"
 	},
 	"moduleSpecifiers": [
 		"assets:*",
+		"cloudflare:durable-objects",
 		"cloudflare:email",
 		"cloudflare:node",
 		"cloudflare:pipelines",
@@ -97,7 +98,7 @@
 					"name": "tailStream",
 					"optional": true,
 					"signatureHashes": [
-						"2077b081a0a39f3f5cb952b0958d4240281b619fd8265572fa2ef2c2200832c2"
+						"7820b1e4c1f021d93a9a50767416648ca7dae23d0ca22a087e023f3619fd6f7b"
 					]
 				},
 				{
@@ -143,7 +144,7 @@
 				"CloudflareWorkersModule"
 			],
 			"signatureHashes": [
-				"2235780852d5a78e5d9f5b4149d375732ae82bca9da552bb5f35dc3a60ff13f8"
+				"3ef093452f328652153dbb115546091b8ce07f928f831c83ba3d091c11f901a0"
 			]
 		},
 		{
@@ -539,6 +540,42 @@
 			"name": "connect",
 			"signatureHashes": [
 				"ad6d19d3cfb60b145eca3d60000aa39cd2abc4af1885e5413a8e239d635f8fbf"
+			]
+		},
+		{
+			"exported": true,
+			"kind": "function",
+			"moduleSpecifier": "cloudflare:durable-objects",
+			"name": "retryable",
+			"signatureHashes": [
+				"57c8d4e39f577f4fa4d102b7f30486e338655f4bda0f2a55a5334100e2ad24a4"
+			]
+		},
+		{
+			"exported": true,
+			"kind": "function",
+			"moduleSpecifier": "cloudflare:node",
+			"name": "connectHandler",
+			"signatureHashes": [
+				"ace98edb0da0aeefbea8e035c8918af2cfb2ed50e3a99ba1fac8e97c5e85c3a9"
+			]
+		},
+		{
+			"exported": true,
+			"kind": "function",
+			"moduleSpecifier": "cloudflare:node",
+			"name": "handleAsNodeConnection",
+			"signatureHashes": [
+				"92f77cebf3e3e98e06547439f0806151ee5669b179b1f476c7230e86b1ae8427"
+			]
+		},
+		{
+			"exported": true,
+			"kind": "function",
+			"moduleSpecifier": "cloudflare:node",
+			"name": "handleAsNodeRequest",
+			"signatureHashes": [
+				"f0cdacf4d7c98bd8505b16e09228670cc2d2aa9b60ee67197f2fa810ec2a3ea1"
 			]
 		},
 		{
@@ -1226,99 +1263,6 @@
 					"kind": "constructor",
 					"name": "constructor",
 					"signatureHashes": [
-						"21b4f9f69138b6900a42a4a0fa27cda579f116066e8f138d01899839bc7f38ef"
-					]
-				},
-				{
-					"kind": "getter",
-					"name": "hash",
-					"signatureHashes": [
-						"de7f8b4b175fdae0fec76016bc9609981c443edf7a92da8c46d4d34d5989caa9"
-					]
-				},
-				{
-					"kind": "getter",
-					"name": "hasRegExpGroups",
-					"signatureHashes": [
-						"1f69febedec3c8893cbc0c4dedbcd5f03192f9cd6f3e19dc3f7e441a8c4fe5ce"
-					]
-				},
-				{
-					"kind": "getter",
-					"name": "hostname",
-					"signatureHashes": [
-						"d4c38c5196511ab02231133b2c99654a679359107fcb541418fa498209bb9759"
-					]
-				},
-				{
-					"kind": "getter",
-					"name": "password",
-					"signatureHashes": [
-						"a1ab7cb4b360975092eeadc3930c6477a1aae6e9b3e22e8f468966ed80face4d"
-					]
-				},
-				{
-					"kind": "getter",
-					"name": "pathname",
-					"signatureHashes": [
-						"1b4f75c7b6637e18a2b683fd88e693b89368295c6950ea7b3a47e8c529bfc03a"
-					]
-				},
-				{
-					"kind": "getter",
-					"name": "port",
-					"signatureHashes": [
-						"e6169714c821a107af5465bb3c8e47d6f1603e1aaa1e51a369cf3fe722425484"
-					]
-				},
-				{
-					"kind": "getter",
-					"name": "protocol",
-					"signatureHashes": [
-						"f2693aa0028511f66d574f1240b70287ac611495908cbe9d5f5acc2ac73f1401"
-					]
-				},
-				{
-					"kind": "getter",
-					"name": "search",
-					"signatureHashes": [
-						"23e7e1750c436239af8fe388cc59d1bf7f5bf626752d84a2d9944e4a619d7d44"
-					]
-				},
-				{
-					"kind": "getter",
-					"name": "username",
-					"signatureHashes": [
-						"26e3028baae41a28ccd045f0cb499edb8f77a01e5eb1d893e55dd00364237cc7"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "exec",
-					"signatureHashes": [
-						"fd270ce885dcb974a6ac13f5a2695f689cb30ec90872deaa535d2aa2a2fb395e"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "test",
-					"signatureHashes": [
-						"666bb0e9e9822db497f8ebcab5b652ba643ae90727c45be3eda8abff74c9dabe"
-					]
-				}
-			],
-			"name": "URLPattern",
-			"signatureHashes": [
-				"10a07c717e7071cd78e936661763279cca0e393ab4756281a456dda028200a08"
-			]
-		},
-		{
-			"kind": "class",
-			"members": [
-				{
-					"kind": "constructor",
-					"name": "constructor",
-					"signatureHashes": [
 						"293655541c2078ee5f19751e683a70a380951c290b9949e8d972f0bd430fa769"
 					]
 				},
@@ -1525,6 +1469,38 @@
 					"kind": "constructor",
 					"name": "constructor",
 					"signatureHashes": [
+						"3c5f07fb9064bc47252af589b297231305da9276b8b6db49d9ed87e423dc5734"
+					]
+				}
+			],
+			"name": "CompressionStream",
+			"signatureHashes": [
+				"758201e6aa3a813e4a7196a9df8026cd195e148d9b24f1a8325d4492e91acfc9"
+			]
+		},
+		{
+			"kind": "class",
+			"members": [
+				{
+					"kind": "constructor",
+					"name": "constructor",
+					"signatureHashes": [
+						"3c5f07fb9064bc47252af589b297231305da9276b8b6db49d9ed87e423dc5734"
+					]
+				}
+			],
+			"name": "DecompressionStream",
+			"signatureHashes": [
+				"a245cf2906f126aa1c7ee6ef85a14fecb703eaf0e3996d2a7b7bd7b630859cda"
+			]
+		},
+		{
+			"kind": "class",
+			"members": [
+				{
+					"kind": "constructor",
+					"name": "constructor",
+					"signatureHashes": [
 						"3f328d36290a59c2d332d87bb59aa95b0c7b403181a22e5e36be988e91d05b5e"
 					]
 				},
@@ -1639,13 +1615,13 @@
 					"kind": "method",
 					"name": "decode",
 					"signatureHashes": [
-						"0dee88c5098521fde53907ab8b8aca76df4523dcdf60114e3fbb0da61042795c"
+						"0efbf9a3aac0c258c4310c138181b1e6ec73f72189be5100711436de7e347ed0"
 					]
 				}
 			],
 			"name": "TextDecoder",
 			"signatureHashes": [
-				"8fc7280259359503802d17cfdbdb639195e14d1bc7d963005e7a08b4f099946c"
+				"8d647560b7d3cee20fc0c3bbe769be28b4bf7f757975ab5e9dab165a29eb2f3f"
 			]
 		},
 		{
@@ -1876,248 +1852,111 @@
 					"kind": "constructor",
 					"name": "constructor",
 					"signatureHashes": [
-						"73c52deb115a94a9d10e881511574ac03a03b6cfc319f0daf19de5620f1e9462"
+						"74a5d6ebb1c24bc81087b11ba940c2815ad618d57525f3f6f8ed04a57fb5776e"
 					]
 				},
 				{
 					"kind": "getter",
-					"name": "stack",
+					"name": "size",
 					"signatureHashes": [
-						"d650d088d3105969e9779b5dac742a3b6d0379a5746d2867c6260f1d1b292fda"
+						"b44316ffd62c4344cd9bfd8100b0584e54ea7b3dfe7871891e6d5c85f374776c"
 					]
 				},
 				{
-					"kind": "property",
-					"name": "ABORT_ERR",
-					"static": true,
+					"kind": "method",
+					"name": "[Symbol.iterator]",
 					"signatureHashes": [
-						"be1fcc25393364e2d0d164495ad3d2420068395eb419f2fcb5d21178ba4b454b"
+						"ec11ac18dbc110f008bcf203adbd37fd62bb14e42f7a99514e0b61eb54c9f701"
 					]
 				},
 				{
-					"kind": "property",
-					"name": "code",
+					"kind": "method",
+					"name": "append",
 					"signatureHashes": [
-						"bf69a918b899e5986b97233675bde53847735ff0c35697ade7309878addbf9a1"
+						"1c5df43d5b1da7901744eb8113a704aa623db4ea3efa52d8a4f14535014bf2d7"
 					]
 				},
 				{
-					"kind": "property",
-					"name": "DATA_CLONE_ERR",
-					"static": true,
+					"kind": "method",
+					"name": "delete",
 					"signatureHashes": [
-						"48082423257926ce17be15e76edd151e854fa3c3951b1a0f38bba9ea29d7a324"
+						"db72a413410d806939e076b389f8c51c54eade8bd02cdd5a3dc21b96a2c71fba"
 					]
 				},
 				{
-					"kind": "property",
-					"name": "DOMSTRING_SIZE_ERR",
-					"static": true,
+					"kind": "method",
+					"name": "entries",
 					"signatureHashes": [
-						"e4d5a32b3a37a6a25a5318d20fe09f1dcbc94abb0242487d41eb9e141fe7e796"
+						"c01d69ef5775b076e7db0ca836d34c20fcf6beacc28d407e30dec5ea9ae49a29"
 					]
 				},
 				{
-					"kind": "property",
-					"name": "HIERARCHY_REQUEST_ERR",
-					"static": true,
+					"kind": "method",
+					"name": "forEach",
 					"signatureHashes": [
-						"816796e4548cad157de9477e2ff3ac716c989180fa758f2ff2c853c84981d906"
+						"f714da9f4f74f5d2aed0d3d06781c76fed8fba6b73639952f600e569c98c8d12"
 					]
 				},
 				{
-					"kind": "property",
-					"name": "INDEX_SIZE_ERR",
-					"static": true,
+					"kind": "method",
+					"name": "get",
 					"signatureHashes": [
-						"7a04f3c2b5392df74661532b643b9d65f1fcfcff8bdfcc55605a6a31e4013275"
+						"04302e8d8175c6c2f262a0bca251ae33d0dbd18baf93294fca8e4b17b5af2382"
 					]
 				},
 				{
-					"kind": "property",
-					"name": "INUSE_ATTRIBUTE_ERR",
-					"static": true,
+					"kind": "method",
+					"name": "getAll",
 					"signatureHashes": [
-						"df0e7f1b5cf6727a0c2cd4b509e45fcb3c39009dfd750f8c39d7be113c5e80af"
+						"2f0958a4bed0d3ad81fd7c1c7d153139fcb2fcbc60f7ac40484319ddd70637ee"
 					]
 				},
 				{
-					"kind": "property",
-					"name": "INVALID_ACCESS_ERR",
-					"static": true,
+					"kind": "method",
+					"name": "has",
 					"signatureHashes": [
-						"7363e97589d3d973cfc7d1b5158be34a74ee1e8a5e16826812a1ccc49c49fd3e"
+						"1d5820ecc64dcb5abfd13537be78ad2789ba8b7e545624f12d173188d47dc70f"
 					]
 				},
 				{
-					"kind": "property",
-					"name": "INVALID_CHARACTER_ERR",
-					"static": true,
+					"kind": "method",
+					"name": "keys",
 					"signatureHashes": [
-						"dcb5a602df980225ca540aecf138901f3040695d048cf9e46bc30160548959f8"
+						"30a1c39df1aac9118fec2d262a3caa858e1f4ca99d321825d5739a37c84506ba"
 					]
 				},
 				{
-					"kind": "property",
-					"name": "INVALID_MODIFICATION_ERR",
-					"static": true,
+					"kind": "method",
+					"name": "set",
 					"signatureHashes": [
-						"ad4144d535e18f0dc6ece5d6e5a8dee61c83501da632f5f2f1c523e437729607"
+						"edea1c636fb281d5d87e75c7d63cd771c5f7011181a198e5ecdac2161c1a95c9"
 					]
 				},
 				{
-					"kind": "property",
-					"name": "INVALID_NODE_TYPE_ERR",
-					"static": true,
+					"kind": "method",
+					"name": "sort",
 					"signatureHashes": [
-						"0d1cad730c6d3216686fa47479835532f954c084c41613638882d781b1e0f241"
+						"848565ef6e1cf0629a5ab7ca35a8f73648b8a9bc2b33f775e494f42c3fdda4aa"
 					]
 				},
 				{
-					"kind": "property",
-					"name": "INVALID_STATE_ERR",
-					"static": true,
+					"kind": "method",
+					"name": "toString",
 					"signatureHashes": [
-						"35bd88594c81ce0c0c340176b73f52934aead773024b62520ab2573822eb1e43"
+						"82f97521ff34404d66c36ae5c52bcba92cb8e2c64061d16f4ba94f0431c913fe"
 					]
 				},
 				{
-					"kind": "property",
-					"name": "message",
+					"kind": "method",
+					"name": "values",
 					"signatureHashes": [
-						"f5f2408d3d402f8bdf6df82bdcd28d6a6ab99746fd208ed0e61da7dfca43592e"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "name",
-					"signatureHashes": [
-						"c2a12001c9d2b754abb565686758f5bd5be0ba3f82f7fa76fd94aa64dc0bd205"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "NAMESPACE_ERR",
-					"static": true,
-					"signatureHashes": [
-						"2a4d66182949059d35a4d31f2333d48e408cf58968864dd627432359f1244694"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "NETWORK_ERR",
-					"static": true,
-					"signatureHashes": [
-						"b84a3c4e6403b786add519bff3609e42232940b2e23e2fc9a8062100a28e9059"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "NO_DATA_ALLOWED_ERR",
-					"static": true,
-					"signatureHashes": [
-						"36ca91cf3b2d5032cbd648e7701e3dd98d30d28c61ad67aaf8be5199064a6c8a"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "NO_MODIFICATION_ALLOWED_ERR",
-					"static": true,
-					"signatureHashes": [
-						"97944eb3f634a034f90426c627840dfe07f8db179acde81384c6e7685ecb3540"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "NOT_FOUND_ERR",
-					"static": true,
-					"signatureHashes": [
-						"7aa6ff34340f23b23845f192a794d2ed2146f45f34739c2e80d235f46b308318"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "NOT_SUPPORTED_ERR",
-					"static": true,
-					"signatureHashes": [
-						"2f56555a1a1c01ac0678bc4b46b96f3824e8994eb4462851da1c24ea033154a1"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "QUOTA_EXCEEDED_ERR",
-					"static": true,
-					"signatureHashes": [
-						"280898091fbe06bfaa300b1a24214f93fe0636436419e6a31ab8635d9cbeebbe"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "SECURITY_ERR",
-					"static": true,
-					"signatureHashes": [
-						"4f716f2f1858c51726e971600ab0d39e8ab3ee980b7e14e10c3cee53a4ee06b1"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "SYNTAX_ERR",
-					"static": true,
-					"signatureHashes": [
-						"b6a3ee1c1d4a86e94ccb03e11a8c9e11698675d5f54e3027769628693d442ee6"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "TIMEOUT_ERR",
-					"static": true,
-					"signatureHashes": [
-						"d5a0bb90ef4f50503c052854000db51cc5f67ccdc210cde40c348f837bd2bb61"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "TYPE_MISMATCH_ERR",
-					"static": true,
-					"signatureHashes": [
-						"bca5c3f874577b0730305c366365a3e25fefa9a10cf9710a48cdb7053a1ee1ad"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "URL_MISMATCH_ERR",
-					"static": true,
-					"signatureHashes": [
-						"6b46a132998159d8f4990de4c4b7cb1edf1530dd5c307ad99a2bd40d879425fc"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "VALIDATION_ERR",
-					"static": true,
-					"signatureHashes": [
-						"25ec39af4180d083c74c5cbd09a7aeeaa64018040be3d46954bf7ad1a8c80c01"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "WRONG_DOCUMENT_ERR",
-					"static": true,
-					"signatureHashes": [
-						"e7fb72b8287d22c0024bd38299da9c9c08ba6a36d9c2f9c136d1e73e730eb99b"
-					]
-				},
-				{
-					"kind": "setter",
-					"name": "stack",
-					"signatureHashes": [
-						"bacd052bbd7424cd2be28384c1f464aa79eeadb775673147821d667744c7f9e2"
+						"cd88fb94e2f6f51f5d7896c8c58af10b39ad4474f60d4bb5db0ad8d4e0a5be90"
 					]
 				}
 			],
-			"name": "DOMException",
+			"name": "URLSearchParams",
 			"signatureHashes": [
-				"a1793405fbd1fd6e32f70f10c0ff664a04a41df8bf8e9044a68a9e219e219460"
+				"031311f9b6587dd949d7890ba081967c3cfe241b09c1987caef34c287527f952"
 			]
 		},
 		{
@@ -2215,38 +2054,6 @@
 			"name": "TextDecoderStream",
 			"signatureHashes": [
 				"847a3dadf017e503e8b6fb03d76f1d965569f31141cecb3fd5fba6ce332cc3ec"
-			]
-		},
-		{
-			"kind": "class",
-			"members": [
-				{
-					"kind": "constructor",
-					"name": "constructor",
-					"signatureHashes": [
-						"812f97a1c19dd7e6a04cb162fe50b0a8ad8459716079e8360a05b30edd0cc79a"
-					]
-				}
-			],
-			"name": "CompressionStream",
-			"signatureHashes": [
-				"366a153af4f95e897764e21c91a5426c3ff21d522f848f9201be98aea20fcd31"
-			]
-		},
-		{
-			"kind": "class",
-			"members": [
-				{
-					"kind": "constructor",
-					"name": "constructor",
-					"signatureHashes": [
-						"812f97a1c19dd7e6a04cb162fe50b0a8ad8459716079e8360a05b30edd0cc79a"
-					]
-				}
-			],
-			"name": "DecompressionStream",
-			"signatureHashes": [
-				"4c928aa50c5180242057be94d2b3bda9f60a4a19bd80f6aa052b732958871f4f"
 			]
 		},
 		{
@@ -2404,7 +2211,7 @@
 					"name": "canParse",
 					"static": true,
 					"signatureHashes": [
-						"dc6579c327da75e58a40ec415665dac66ad710181155eb20c5d7482c149b9773"
+						"3fc571761ad4d410b5d5c01f3af83cba50e37b4b0ad1aa16f5ad3257e724a786"
 					]
 				},
 				{
@@ -2420,7 +2227,7 @@
 					"name": "parse",
 					"static": true,
 					"signatureHashes": [
-						"59b26cb126cc33ab1c90fe61f33ccccb680bad83af9b1b1dc3d3d79d2322f79c"
+						"74f3bc6d4008d8ff16bfb533b074a8c088f60a959dc5ec39d4d5e718c24cfa85"
 					]
 				},
 				{
@@ -2518,7 +2325,7 @@
 			],
 			"name": "URL",
 			"signatureHashes": [
-				"37b34154272307bcd5958a5b01793e1de5f24d00b5648f9a8431d144ede049a5"
+				"9b0fcc98d3c210f92212f7e00d7dbfd8eb4c7cc62a752b979438dd71b1a4df03"
 			]
 		},
 		{
@@ -2603,6 +2410,99 @@
 			"name": "File",
 			"signatureHashes": [
 				"bfd4410000db91625141e3f6b3a90d4a938ea82e62f2ae85b26866f4495a639e"
+			]
+		},
+		{
+			"kind": "class",
+			"members": [
+				{
+					"kind": "constructor",
+					"name": "constructor",
+					"signatureHashes": [
+						"a24f68fddf04749b7e9b18fd0f46eaedb6978a9bbba1688cede8211f856bdd89"
+					]
+				},
+				{
+					"kind": "getter",
+					"name": "hash",
+					"signatureHashes": [
+						"de7f8b4b175fdae0fec76016bc9609981c443edf7a92da8c46d4d34d5989caa9"
+					]
+				},
+				{
+					"kind": "getter",
+					"name": "hasRegExpGroups",
+					"signatureHashes": [
+						"1f69febedec3c8893cbc0c4dedbcd5f03192f9cd6f3e19dc3f7e441a8c4fe5ce"
+					]
+				},
+				{
+					"kind": "getter",
+					"name": "hostname",
+					"signatureHashes": [
+						"d4c38c5196511ab02231133b2c99654a679359107fcb541418fa498209bb9759"
+					]
+				},
+				{
+					"kind": "getter",
+					"name": "password",
+					"signatureHashes": [
+						"a1ab7cb4b360975092eeadc3930c6477a1aae6e9b3e22e8f468966ed80face4d"
+					]
+				},
+				{
+					"kind": "getter",
+					"name": "pathname",
+					"signatureHashes": [
+						"1b4f75c7b6637e18a2b683fd88e693b89368295c6950ea7b3a47e8c529bfc03a"
+					]
+				},
+				{
+					"kind": "getter",
+					"name": "port",
+					"signatureHashes": [
+						"e6169714c821a107af5465bb3c8e47d6f1603e1aaa1e51a369cf3fe722425484"
+					]
+				},
+				{
+					"kind": "getter",
+					"name": "protocol",
+					"signatureHashes": [
+						"f2693aa0028511f66d574f1240b70287ac611495908cbe9d5f5acc2ac73f1401"
+					]
+				},
+				{
+					"kind": "getter",
+					"name": "search",
+					"signatureHashes": [
+						"23e7e1750c436239af8fe388cc59d1bf7f5bf626752d84a2d9944e4a619d7d44"
+					]
+				},
+				{
+					"kind": "getter",
+					"name": "username",
+					"signatureHashes": [
+						"26e3028baae41a28ccd045f0cb499edb8f77a01e5eb1d893e55dd00364237cc7"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "exec",
+					"signatureHashes": [
+						"f47371203d6c2e6dce1f22baa0222309b2c8f9239a288eeaa5e6945cc5695e05"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "test",
+					"signatureHashes": [
+						"c6f3da2a4d06ea80374acd06bb72365a2cd376f241d83028c13fa3911f2dbc4e"
+					]
+				}
+			],
+			"name": "URLPattern",
+			"signatureHashes": [
+				"3ab8afdfa28f944c0931b5a01c7f547915a726a71ffddc152e25632f2b006f7e"
 			]
 		},
 		{
@@ -2994,120 +2894,6 @@
 			"name": "MessageChannel",
 			"signatureHashes": [
 				"7bf3ab36608659a1b13e2614e1f3d14b68c82089e0d83a5a1cf76de283c77eff"
-			]
-		},
-		{
-			"kind": "class",
-			"members": [
-				{
-					"kind": "constructor",
-					"name": "constructor",
-					"signatureHashes": [
-						"af72b64b7e6b783b8ec764b4446c2a4eb066e90ba68935bd5a2b384b11e4838c"
-					]
-				},
-				{
-					"kind": "getter",
-					"name": "size",
-					"signatureHashes": [
-						"b44316ffd62c4344cd9bfd8100b0584e54ea7b3dfe7871891e6d5c85f374776c"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "[Symbol.iterator]",
-					"signatureHashes": [
-						"ec11ac18dbc110f008bcf203adbd37fd62bb14e42f7a99514e0b61eb54c9f701"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "append",
-					"signatureHashes": [
-						"1c5df43d5b1da7901744eb8113a704aa623db4ea3efa52d8a4f14535014bf2d7"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "delete",
-					"signatureHashes": [
-						"db72a413410d806939e076b389f8c51c54eade8bd02cdd5a3dc21b96a2c71fba"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "entries",
-					"signatureHashes": [
-						"c01d69ef5775b076e7db0ca836d34c20fcf6beacc28d407e30dec5ea9ae49a29"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "forEach",
-					"signatureHashes": [
-						"f714da9f4f74f5d2aed0d3d06781c76fed8fba6b73639952f600e569c98c8d12"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "get",
-					"signatureHashes": [
-						"04302e8d8175c6c2f262a0bca251ae33d0dbd18baf93294fca8e4b17b5af2382"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "getAll",
-					"signatureHashes": [
-						"2f0958a4bed0d3ad81fd7c1c7d153139fcb2fcbc60f7ac40484319ddd70637ee"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "has",
-					"signatureHashes": [
-						"1d5820ecc64dcb5abfd13537be78ad2789ba8b7e545624f12d173188d47dc70f"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "keys",
-					"signatureHashes": [
-						"30a1c39df1aac9118fec2d262a3caa858e1f4ca99d321825d5739a37c84506ba"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "set",
-					"signatureHashes": [
-						"edea1c636fb281d5d87e75c7d63cd771c5f7011181a198e5ecdac2161c1a95c9"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "sort",
-					"signatureHashes": [
-						"848565ef6e1cf0629a5ab7ca35a8f73648b8a9bc2b33f775e494f42c3fdda4aa"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "toString",
-					"signatureHashes": [
-						"82f97521ff34404d66c36ae5c52bcba92cb8e2c64061d16f4ba94f0431c913fe"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "values",
-					"signatureHashes": [
-						"cd88fb94e2f6f51f5d7896c8c58af10b39ad4474f60d4bb5db0ad8d4e0a5be90"
-					]
-				}
-			],
-			"name": "URLSearchParams",
-			"signatureHashes": [
-				"a0db120bb006de3d4303aaf84c6f3cf71d5687e612a4f2106b5f4aebc99f902d"
 			]
 		},
 		{
@@ -3772,9 +3558,132 @@
 			"members": [
 				{
 					"kind": "getter",
+					"name": "devtools",
+					"signatureHashes": [
+						"80736ec36dd85a54698ed00f779335131a1625ba2bde3ec5bfd5b3379f686c47"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "acquire",
+					"signatureHashes": [
+						"8f88a8db9daa435adaa533a514993e843b4ec3bc55aa60d7bccc2dff5892a61d"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "closeSession",
+					"signatureHashes": [
+						"f6120f839b14b8f661cce1690a14b49358d92ba4ac1c19ea70ec4e0516e56693"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "connectSession",
+					"signatureHashes": [
+						"709db037ab2c1057ffb6eb4a339ec3a3f5bf5da35877066f4a38f819dd3c1070"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "fetch",
+					"signatureHashes": [
+						"2aeaf9c129977f3933ffc2e3160b9c097bf61d080f30b2ae4e97a21260ef2e45"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "getLiveView",
+					"signatureHashes": [
+						"9c5c2a5949da5c2b98d6579a0a1e06234d12b95262f0c0037d13583d1826774e"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "getSession",
+					"signatureHashes": [
+						"fabee1db89d2bc3452968438b7726aa805c5a0f9550312d729206cc478779b13"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "history",
+					"signatureHashes": [
+						"8a939b26f5bd150ef9a08da6cb50d5abdcd3b4335ede75bf714ce18b69c610c5"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "launch",
+					"signatureHashes": [
+						"d4704f98350d030aa807e0a491e1a3db3766c801fc48d1686147fd39d6ec761c"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "limits",
+					"signatureHashes": [
+						"d0fc643711ea39b7777ee0a3ac0fb15825e1722d674cac7622b00aa75df7ba81"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "listSessions",
+					"signatureHashes": [
+						"c741cb85cc7aad344004528d7f41f2e5163cd22b05b475e22ac7998f9d22ddee"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "quickAction",
+					"signatureHashes": [
+						"131cf83c09532ef4eac7841a81cfea82e797e7be9cbb6d4a090f58ceb9db6284",
+						"392567992cde43039fe644d9c200ca1a5e9234045725d2ecfa70cb2404b72818",
+						"7255b27e191be3b859b79206ccee899205d189fe624c886af69c7d7a5d4e98a6",
+						"77583a5166838374f7ac51cfe201e03c4850dd79fce3223cacbe2f28091a876b",
+						"982d8a257ca7ed2581abb1a30570033785e6468de6ea1731c99e372348676637",
+						"d6279d1e7f5ed984bfd748d4604a9866ee70b7e2edc3c5e8210e2fe391871098",
+						"fac6c5fff200cfa6321d7134cfa1666f8779ee4bc9b6ea650e9a48433ee02cbe",
+						"fd92c9244ae1b0bfc441e948e5c4c31daf34fafc73388a7981aec0cad6cb1212",
+						"feca5973440904a907ef3861341cd507302e6e0a5d40b554c569729ff0e60b9e"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "script",
+					"signatureHashes": [
+						"252b113e14b73c93db3dbdb3dcf1addbb70e5621cfeb1c4de3fa778e4cdcd77c",
+						"34504e0383577b6b81e48ae1dffb0ceafa01155baf3f5ca00cf46cf4d46c78ab"
+					]
+				}
+			],
+			"name": "BrowserRun",
+			"signatureHashes": [
+				"41f8c4eafb20a61b9583f4b58873577f75fa716b39d1364a491226f07572ba5c"
+			]
+		},
+		{
+			"kind": "class",
+			"members": [
+				{
+					"kind": "getter",
 					"name": "isTraced",
 					"signatureHashes": [
 						"9471869f507f3b9997dee28a6f3ba62ec3680b2fefe2e545f507b6a613dabbb0"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "addLink",
+					"signatureHashes": [
+						"3aba31bc1dcac754c5cae9f6d3fbaae05352647de440d86c200aa780f6bd9e0e"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "addLinks",
+					"signatureHashes": [
+						"a16ba96db67b25ea10e1c64a824ca9288f70418ee65a2b57cfcfc11ab33fd5d4"
 					]
 				},
 				{
@@ -3795,20 +3704,41 @@
 					"kind": "method",
 					"name": "setAttribute",
 					"signatureHashes": [
-						"55ddbbfcd356d52218a5999204cdaf14dbacbe493fdab9241c49caf2e0b34501"
+						"ab160225233bbf4f141c8157fe917a3ee91e93404597dc11a303cc812179ba2d"
 					]
 				},
 				{
 					"kind": "method",
 					"name": "setAttributes",
 					"signatureHashes": [
-						"7ea68a7710ae2ab69dbddc192033040b36b2150db8951d0d1ec2710a2934babd"
+						"3c1442803c54ba17de104bebc517c063930bf319b9364d2c05f8e20efcfbef69"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "setStatus",
+					"signatureHashes": [
+						"ef5c312a89568b573c122cc76c275a810fb4beb29de808273d982cc017d9ce0a"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "spanContext",
+					"signatureHashes": [
+						"28d49e3d890c1a779ee84c5bd4399d4889f6591b292626247cc9d5123d824aed"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "updateName",
+					"signatureHashes": [
+						"135a31815ac119dc4baa8b6d5bd7fcf047ddd45e83e5972dea23107a34a639ed"
 					]
 				}
 			],
 			"name": "Span",
 			"signatureHashes": [
-				"df005eaafe0ac201e3e0735f59f648ee2917b7b5c17608e0dc39a3bae4b8ec2e"
+				"3f5c931c03520f671e6149a34a5b0ceff83ae0d8cc9b8c1dec6ed0eb4a51bb23"
 			]
 		},
 		{
@@ -3891,7 +3821,7 @@
 					"kind": "method",
 					"name": "postMessage",
 					"signatureHashes": [
-						"290db42de3b428a0aff2097facfe1f4c79d669e116f0faafa4a0f6544eee7b3f"
+						"3c74a74adfc27278f8069bd030c3b7429ba9250dfe6cf5a67ab2591f8c6db418"
 					]
 				},
 				{
@@ -3911,7 +3841,7 @@
 			],
 			"name": "MessagePort",
 			"signatureHashes": [
-				"7f9eb984c3c3b2e2feb9b7a6f03ac767468c0d29eca7517574886bc0cf1db52a"
+				"227fda2e77497d4d444b2fa9bdaac3e1f9032394dc2015cc03f1a4d0ff5abe79"
 			]
 		},
 		{
@@ -3940,9 +3870,16 @@
 				},
 				{
 					"kind": "method",
+					"name": "close",
+					"signatureHashes": [
+						"35ba73126c3454a53dd5f8527f6e9075122ffdfeffd1b14c04df827b6db17f69"
+					]
+				},
+				{
+					"kind": "method",
 					"name": "next",
 					"signatureHashes": [
-						"fef06510770170d4211382c10ddb7ab204ae3796115050406285e34c3d9ff85c"
+						"1031a54171e586f28b6340c662688edb68053a361256c04588359fbc2760f16a"
 					]
 				},
 				{
@@ -3976,7 +3913,7 @@
 			],
 			"name": "SqlStorageCursor",
 			"signatureHashes": [
-				"86dda34bdc2efbbbe7c370f8279a51ab6977d7f24a8438c6c5cf5ec5ebd183db"
+				"7d3143cc6228164a1e66cf32f315dc935a4e44fde963a17d9da335d2b5531de2"
 			]
 		},
 		{
@@ -4122,6 +4059,13 @@
 					]
 				},
 				{
+					"kind": "method",
+					"name": "websearch",
+					"signatureHashes": [
+						"17b1f170ee6144ea6848dede9e14a59f87be8c7f792a2fb61769bb2c73bff7bb"
+					]
+				},
+				{
 					"kind": "property",
 					"name": "aiGatewayLogId",
 					"signatureHashes": [
@@ -4131,7 +4075,7 @@
 			],
 			"name": "Ai",
 			"signatureHashes": [
-				"9bcebf36bb9d684bf20539a6ce236cb297049f1a89e00a23bde97091fab799d9"
+				"93ea40f295bf0c895d245412abee2a43a1d54451defb381eb36c8f136266d544"
 			]
 		},
 		{
@@ -4456,6 +4400,7 @@
 					"kind": "method",
 					"name": "createBatch",
 					"signatureHashes": [
+						"012820166dac809ffd9fd9a5cbd1c4091a50fafd10757c5a22df959332cdecdb",
 						"36e0548f53523da486b1bdff2981f6becbc67f155ff46e81e070f781b4f35987"
 					]
 				},
@@ -4476,7 +4421,7 @@
 			],
 			"name": "Workflow",
 			"signatureHashes": [
-				"6d2506271440631ccd97540e718777143e0914fe854d00d2eef9d4c950daef47"
+				"3323f7697f2b4a90a6980e2e60f6c37429777c319c345c77d3d2bb1db5d9b9f9"
 			]
 		},
 		{
@@ -4757,6 +4702,13 @@
 				},
 				{
 					"kind": "method",
+					"name": "subscribe",
+					"signatureHashes": [
+						"193df7179499455f3b4104258db14180a49da4cf578a13677afac5a4d7adbfd3"
+					]
+				},
+				{
+					"kind": "method",
 					"name": "terminate",
 					"signatureHashes": [
 						"673f6678b495ffdfff8fdbc6861e08c0d9402d1bdd8aa119f63a28d384fa7061"
@@ -4772,7 +4724,7 @@
 			],
 			"name": "WorkflowInstance",
 			"signatureHashes": [
-				"071c29d5e925a5e58de7056f4d073ac666b624a02a8339f0fb842252dd458e89"
+				"15b5e7ffcda2e5ef04e206fe0c0de1f48b5a7ebe40c385865891a650cb220d0d"
 			]
 		},
 		{
@@ -4956,37 +4908,6 @@
 			"members": [
 				{
 					"kind": "method",
-					"name": "fetch",
-					"signatureHashes": [
-						"2aeaf9c129977f3933ffc2e3160b9c097bf61d080f30b2ae4e97a21260ef2e45"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "quickAction",
-					"signatureHashes": [
-						"131cf83c09532ef4eac7841a81cfea82e797e7be9cbb6d4a090f58ceb9db6284",
-						"392567992cde43039fe644d9c200ca1a5e9234045725d2ecfa70cb2404b72818",
-						"7255b27e191be3b859b79206ccee899205d189fe624c886af69c7d7a5d4e98a6",
-						"77583a5166838374f7ac51cfe201e03c4850dd79fce3223cacbe2f28091a876b",
-						"982d8a257ca7ed2581abb1a30570033785e6468de6ea1731c99e372348676637",
-						"d6279d1e7f5ed984bfd748d4604a9866ee70b7e2edc3c5e8210e2fe391871098",
-						"fac6c5fff200cfa6321d7134cfa1666f8779ee4bc9b6ea650e9a48433ee02cbe",
-						"fd92c9244ae1b0bfc441e948e5c4c31daf34fafc73388a7981aec0cad6cb1212",
-						"feca5973440904a907ef3861341cd507302e6e0a5d40b554c569729ff0e60b9e"
-					]
-				}
-			],
-			"name": "BrowserRun",
-			"signatureHashes": [
-				"d6d9fd61c05625424b4004041dcf24629b1c011c5e7a1a149a50053f768ce03d"
-			]
-		},
-		{
-			"kind": "class",
-			"members": [
-				{
-					"kind": "method",
 					"name": "get",
 					"signatureHashes": [
 						"018d574a4043786eb7749ee27d47451331b8ae1f9d87a77c309726948c6915a6"
@@ -5004,6 +4925,13 @@
 					"name": "getBooleanValue",
 					"signatureHashes": [
 						"19fec5acddb816dadbf5df5f30c05e790c12f715a9ce98c771bb245f2fc6fd49"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "getDetails",
+					"signatureHashes": [
+						"e048e6c5f4a91ea2e8bb7819f3c4b9d5ccfa403a1fee800d982e189326086137"
 					]
 				},
 				{
@@ -5047,11 +4975,18 @@
 					"signatureHashes": [
 						"1ab549babe2dfe974e29f8c5ca3de24f6c8699a1b30656b58bd9bc10ba1e54c9"
 					]
+				},
+				{
+					"kind": "method",
+					"name": "getValue",
+					"signatureHashes": [
+						"4f23c5267a54b8eb8b662591b9e52164185dd705b180f6940bf03ace7540aaba"
+					]
 				}
 			],
 			"name": "Flagship",
 			"signatureHashes": [
-				"ce80d80ed1a853c9c375b2e6dfa280027a31bc8b99e524cda650b9e7e2866959"
+				"79a82d34654b1f0f2cdbccf8fde0ce59ba86713cc0b9cafaae71c862895f0a42"
 			]
 		},
 		{
@@ -5650,6 +5585,29 @@
 					"kind": "property",
 					"name": "inputs",
 					"signatureHashes": [
+						"169eea1cde968f3464ac98400d3780280c08e6fb37be85de08c84ffe1964a93d"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "postProcessedOutputs",
+					"signatureHashes": [
+						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
+					]
+				}
+			],
+			"name": "Base_Ai_Cf_Zai_Org_Glm_4_7_Flash",
+			"signatureHashes": [
+				"0fdd48dc954299acc6e15fb97ea988e58a1df22752d9f56ec74c45fd1a93a2e2"
+			]
+		},
+		{
+			"kind": "class",
+			"members": [
+				{
+					"kind": "property",
+					"name": "inputs",
+					"signatureHashes": [
 						"1c282fe63314fea079a54f222f0716d849686d7f7ad98db5ea675860027a3a93"
 					]
 				},
@@ -5733,6 +5691,29 @@
 			"name": "Base_Ai_Cf_Deepgram_Aura_1",
 			"signatureHashes": [
 				"25c1fe20a38cefa28a7730b78379f4c1b0af1a9db5a9c6f0878ef80aa7c35c94"
+			]
+		},
+		{
+			"kind": "class",
+			"members": [
+				{
+					"kind": "property",
+					"name": "inputs",
+					"signatureHashes": [
+						"280c7348614116c2d11b40a110df2924b0bfccde455f57b39b84b12288aaa0fe"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "postProcessedOutputs",
+					"signatureHashes": [
+						"2d54c082a8abaedd546d4cb98a4b943b6a1211616b8fc352f3444922c2db1a50"
+					]
+				}
+			],
+			"name": "Base_Ai_Cf_Nvidia_Nemotron_Speech_Streaming_En_0_6B",
+			"signatureHashes": [
+				"febdd8a30b152880320f57b50bba728a04b8547905d312e177207f52099f44d6"
 			]
 		},
 		{
@@ -5857,6 +5838,75 @@
 					"kind": "property",
 					"name": "inputs",
 					"signatureHashes": [
+						"49122c7bad0597aae3fc76c7fb927c11a3217e04fd1cf42a82d760419be6f756"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "postProcessedOutputs",
+					"signatureHashes": [
+						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
+					]
+				}
+			],
+			"name": "Base_Ai_Cf_Google_Gemma_4_26B_A4B_It",
+			"signatureHashes": [
+				"27da047f4f5b7c76b4e935af3b65b546800392c0255ba4d1386ff1b9215c7bf2"
+			]
+		},
+		{
+			"kind": "class",
+			"members": [
+				{
+					"kind": "property",
+					"name": "inputs",
+					"signatureHashes": [
+						"612cd31fe36a01a1005cf66dc8c99174ba33a59bf620a97205fe39c65b1e4bc7"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "postProcessedOutputs",
+					"signatureHashes": [
+						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
+					]
+				}
+			],
+			"name": "Base_Ai_Cf_Deepseek_Ai_Deepseek_V4_Flash_0731",
+			"signatureHashes": [
+				"2e1ed16a3fe4e7ce9229b2286108bc8a51c66565dfd87037ae0b9d6de9127690"
+			]
+		},
+		{
+			"kind": "class",
+			"members": [
+				{
+					"kind": "property",
+					"name": "inputs",
+					"signatureHashes": [
+						"612cd31fe36a01a1005cf66dc8c99174ba33a59bf620a97205fe39c65b1e4bc7"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "postProcessedOutputs",
+					"signatureHashes": [
+						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
+					]
+				}
+			],
+			"name": "Base_Ai_Cf_Deepseek_Ai_Deepseek_V4_Pro_0813",
+			"signatureHashes": [
+				"48376c9e74d739a5dc3ef08e0af7db6354a95decbe9dd36c7ef5e363adc891d1"
+			]
+		},
+		{
+			"kind": "class",
+			"members": [
+				{
+					"kind": "property",
+					"name": "inputs",
+					"signatureHashes": [
 						"6fe8af8cc93372c3473a3e3b08e9d78719ef88959dc59a3f4c95716ee52690af"
 					]
 				},
@@ -5926,6 +5976,29 @@
 					"kind": "property",
 					"name": "inputs",
 					"signatureHashes": [
+						"792913a7ec9e367364c4daf12bbadc670414b595c44519e3221c194ec960a16e"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "postProcessedOutputs",
+					"signatureHashes": [
+						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
+					]
+				}
+			],
+			"name": "Base_Ai_Cf_Nvidia_Nemotron_3_120B_A12B",
+			"signatureHashes": [
+				"4b70f51be670030657398278c8c205c456a6bc057371c4f8a52cd7d30a8d8dc5"
+			]
+		},
+		{
+			"kind": "class",
+			"members": [
+				{
+					"kind": "property",
+					"name": "inputs",
+					"signatureHashes": [
 						"7db1dd0c8704488d9be80beba805ba04b7f33fe8b2f06f8bf1b9d3ec09a4e12f"
 					]
 				},
@@ -5963,6 +6036,29 @@
 			"name": "Base_Ai_Cf_Qwen_Qwen2_5_Coder_32B_Instruct",
 			"signatureHashes": [
 				"73c672ff1136e51fce8fd59ec68c9682534e3b357e2a7d14bfb54bbe1670ee82"
+			]
+		},
+		{
+			"kind": "class",
+			"members": [
+				{
+					"kind": "property",
+					"name": "inputs",
+					"signatureHashes": [
+						"8edb82b237569b5f32fe0efafb953784fdf272521279201639dcd2997b83e3ee"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "postProcessedOutputs",
+					"signatureHashes": [
+						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
+					]
+				}
+			],
+			"name": "Base_Ai_Cf_Moonshotai_Kimi_K2_7_Code",
+			"signatureHashes": [
+				"17753ce6a89e1745104174c6d3415e86377c2865898326eb33d1873ba8cb5c73"
 			]
 		},
 		{
@@ -6041,6 +6137,29 @@
 					"kind": "property",
 					"name": "inputs",
 					"signatureHashes": [
+						"96a799f2ad38e55e333368217231c6bfecdf103c32f6bebfe3a9b4658b361fb5"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "postProcessedOutputs",
+					"signatureHashes": [
+						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
+					]
+				}
+			],
+			"name": "Base_Ai_Cf_Qwen_Qwen3_8_27B",
+			"signatureHashes": [
+				"319e75176fe059e8560a481bd36271e91fa1925fccbe86eff1868a7cc8f6998f"
+			]
+		},
+		{
+			"kind": "class",
+			"members": [
+				{
+					"kind": "property",
+					"name": "inputs",
+					"signatureHashes": [
 						"9711a7ed9c238880cc32b2c1e12018652e1d32edfd86a3efba90b45f25b6464f"
 					]
 				},
@@ -6098,239 +6217,9 @@
 					]
 				}
 			],
-			"name": "Base_Ai_Cf_Deepseek_Ai_Deepseek_V4_Flash_0731",
-			"signatureHashes": [
-				"fd2b0d101ce816af3d604c37852794d4a648ac72ded4be4596888624a6543b85"
-			]
-		},
-		{
-			"kind": "class",
-			"members": [
-				{
-					"kind": "property",
-					"name": "inputs",
-					"signatureHashes": [
-						"9aeaed75a3888d4343d2cfaee7a49496f207e465e681907dff5d9ed22693186e"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "postProcessedOutputs",
-					"signatureHashes": [
-						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
-					]
-				}
-			],
-			"name": "Base_Ai_Cf_Deepseek_Ai_Deepseek_V4_Pro_0813",
-			"signatureHashes": [
-				"8f22481d3ea89506f497878c8efda814f0183ad6948de088fc735fbaafe832a8"
-			]
-		},
-		{
-			"kind": "class",
-			"members": [
-				{
-					"kind": "property",
-					"name": "inputs",
-					"signatureHashes": [
-						"9aeaed75a3888d4343d2cfaee7a49496f207e465e681907dff5d9ed22693186e"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "postProcessedOutputs",
-					"signatureHashes": [
-						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
-					]
-				}
-			],
-			"name": "Base_Ai_Cf_Google_Gemma_4_26B_A4B_IT",
-			"signatureHashes": [
-				"eb446a06ffbaa332d819e61f43f2817e3a9a8e162991c4b51ab9b395184b701e"
-			]
-		},
-		{
-			"kind": "class",
-			"members": [
-				{
-					"kind": "property",
-					"name": "inputs",
-					"signatureHashes": [
-						"9aeaed75a3888d4343d2cfaee7a49496f207e465e681907dff5d9ed22693186e"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "postProcessedOutputs",
-					"signatureHashes": [
-						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
-					]
-				}
-			],
 			"name": "Base_Ai_Cf_Moonshotai_Kimi_K2_5",
 			"signatureHashes": [
 				"13a2050bb06fd5c1e5792c4fdbdcf97550527b9ae10b47c91a0e8b25f6d070d4"
-			]
-		},
-		{
-			"kind": "class",
-			"members": [
-				{
-					"kind": "property",
-					"name": "inputs",
-					"signatureHashes": [
-						"9aeaed75a3888d4343d2cfaee7a49496f207e465e681907dff5d9ed22693186e"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "postProcessedOutputs",
-					"signatureHashes": [
-						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
-					]
-				}
-			],
-			"name": "Base_Ai_Cf_Moonshotai_Kimi_K2_6",
-			"signatureHashes": [
-				"9959f9648c16948113417ecb8eaabca7a356ef34c2dcaa7c9477587b9704c34c"
-			]
-		},
-		{
-			"kind": "class",
-			"members": [
-				{
-					"kind": "property",
-					"name": "inputs",
-					"signatureHashes": [
-						"9aeaed75a3888d4343d2cfaee7a49496f207e465e681907dff5d9ed22693186e"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "postProcessedOutputs",
-					"signatureHashes": [
-						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
-					]
-				}
-			],
-			"name": "Base_Ai_Cf_Moonshotai_Kimi_K2_7_Code",
-			"signatureHashes": [
-				"f4691c41d393c99d7b720a86427f1b6f408717f086dc0886967a963de3dbba59"
-			]
-		},
-		{
-			"kind": "class",
-			"members": [
-				{
-					"kind": "property",
-					"name": "inputs",
-					"signatureHashes": [
-						"9aeaed75a3888d4343d2cfaee7a49496f207e465e681907dff5d9ed22693186e"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "postProcessedOutputs",
-					"signatureHashes": [
-						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
-					]
-				}
-			],
-			"name": "Base_Ai_Cf_Nvidia_Nemotron_3_120B_A12B",
-			"signatureHashes": [
-				"1654e32c346fc7c09f68d7cb4acd9ff7f169319a418a0246780bc686c07a7489"
-			]
-		},
-		{
-			"kind": "class",
-			"members": [
-				{
-					"kind": "property",
-					"name": "inputs",
-					"signatureHashes": [
-						"9aeaed75a3888d4343d2cfaee7a49496f207e465e681907dff5d9ed22693186e"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "postProcessedOutputs",
-					"signatureHashes": [
-						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
-					]
-				}
-			],
-			"name": "Base_Ai_Cf_Qwen_Qwen3_8_27B",
-			"signatureHashes": [
-				"f60efd85fc1671e61b1401cda159857a112167e2d4213cde0ef4f5c131c7f021"
-			]
-		},
-		{
-			"kind": "class",
-			"members": [
-				{
-					"kind": "property",
-					"name": "inputs",
-					"signatureHashes": [
-						"9aeaed75a3888d4343d2cfaee7a49496f207e465e681907dff5d9ed22693186e"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "postProcessedOutputs",
-					"signatureHashes": [
-						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
-					]
-				}
-			],
-			"name": "Base_Ai_Cf_Zai_Org_Glm_4_7_Flash",
-			"signatureHashes": [
-				"a9557d06f1cc8610408ad50d76f020727df3b4a48116e92e8eb3b0fccd846607"
-			]
-		},
-		{
-			"kind": "class",
-			"members": [
-				{
-					"kind": "property",
-					"name": "inputs",
-					"signatureHashes": [
-						"9aeaed75a3888d4343d2cfaee7a49496f207e465e681907dff5d9ed22693186e"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "postProcessedOutputs",
-					"signatureHashes": [
-						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
-					]
-				}
-			],
-			"name": "Base_Ai_Cf_Zai_Org_Glm_5_2",
-			"signatureHashes": [
-				"5867b2ef4aad97e602893f1c8daa928393aef1fba76896bcbbdb4ace9a781f80"
-			]
-		},
-		{
-			"kind": "class",
-			"members": [
-				{
-					"kind": "property",
-					"name": "inputs",
-					"signatureHashes": [
-						"9aeaed75a3888d4343d2cfaee7a49496f207e465e681907dff5d9ed22693186e"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "postProcessedOutputs",
-					"signatureHashes": [
-						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
-					]
-				}
-			],
-			"name": "Base_Ai_Cf_Zai_Org_Glm_5_3_Flash",
-			"signatureHashes": [
-				"3bc1f2bf3638ed04ae3ce36f56c6f171e0106b967d0ee9f9b38e2c810531b752"
 			]
 		},
 		{
@@ -6377,6 +6266,29 @@
 			"name": "BaseAiTextToImage",
 			"signatureHashes": [
 				"76734923a1eb65ca5ea66b817e54322b80e3c67105c3bc368a5a71b992075297"
+			]
+		},
+		{
+			"kind": "class",
+			"members": [
+				{
+					"kind": "property",
+					"name": "inputs",
+					"signatureHashes": [
+						"9eb0b87862b9ecbf82ffbb33f9b3878a7c69165202909433a0828339ead04995"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "postProcessedOutputs",
+					"signatureHashes": [
+						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
+					]
+				}
+			],
+			"name": "Base_Ai_Cf_Zai_Org_Glm_5_2",
+			"signatureHashes": [
+				"153e90651fb75474810b5981caa9f1dd5c7b3374dbc2db95360273e742fa1b70"
 			]
 		},
 		{
@@ -6446,6 +6358,29 @@
 			"name": "Base_Ai_Cf_Google_Gemma_3_12B_It",
 			"signatureHashes": [
 				"7deba78f323c6de11dd5fda103298de5a9dfe03a9de382ab20d0fbe5515e47b9"
+			]
+		},
+		{
+			"kind": "class",
+			"members": [
+				{
+					"kind": "property",
+					"name": "inputs",
+					"signatureHashes": [
+						"b03292c500624cc50ed101d6657e6f1377d37f7b94adb79d0f74e03270fbabb8"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "postProcessedOutputs",
+					"signatureHashes": [
+						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
+					]
+				}
+			],
+			"name": "Base_Ai_Cf_Moonshotai_Kimi_K2_6",
+			"signatureHashes": [
+				"7abe929c73af1b80c91923c08538089003f4d85ce206a6be347a7763313c57ab"
 			]
 		},
 		{
@@ -6708,52 +6643,6 @@
 					"kind": "property",
 					"name": "inputs",
 					"signatureHashes": [
-						"e3d74f9ea126237b4873f9ada9c227b33991ac687309a60612dd7534d986a082"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "postProcessedOutputs",
-					"signatureHashes": [
-						"cd50bd5a6c06adb2b38666230e8192c7cd1448f31a5f0a91612038e0a5e6bcdd"
-					]
-				}
-			],
-			"name": "Base_Ai_Cf_Openai_Gpt_Oss_120B",
-			"signatureHashes": [
-				"7d9b9f265a1144efc57ee4dc041e50582e43d87887023a9aa255ea8286443c37"
-			]
-		},
-		{
-			"kind": "class",
-			"members": [
-				{
-					"kind": "property",
-					"name": "inputs",
-					"signatureHashes": [
-						"e3d74f9ea126237b4873f9ada9c227b33991ac687309a60612dd7534d986a082"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "postProcessedOutputs",
-					"signatureHashes": [
-						"cd50bd5a6c06adb2b38666230e8192c7cd1448f31a5f0a91612038e0a5e6bcdd"
-					]
-				}
-			],
-			"name": "Base_Ai_Cf_Openai_Gpt_Oss_20B",
-			"signatureHashes": [
-				"ad3126a420f3e149368debc89f57061d304c8afad8bb96ce6072d89afd8bf5be"
-			]
-		},
-		{
-			"kind": "class",
-			"members": [
-				{
-					"kind": "property",
-					"name": "inputs",
-					"signatureHashes": [
 						"e73bd11a0dc6d18a0bf75b7e1001c64241b33f1b9823c1382812da6ee275e026"
 					]
 				},
@@ -6938,6 +6827,98 @@
 					"kind": "property",
 					"name": "inputs",
 					"signatureHashes": [
+						"f55d4ef23582a42daaf7465c9c468b8cbfb86eaadd39c38af33008346f82d28e"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "postProcessedOutputs",
+					"signatureHashes": [
+						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
+					]
+				}
+			],
+			"name": "Base_Ai_Cf_Zai_Org_Glm_5_3_Flash",
+			"signatureHashes": [
+				"b43b1e669c5eebf2d82ec6ba6d94dff64a9e67a2b239fbd2d18db40dad793b95"
+			]
+		},
+		{
+			"kind": "class",
+			"members": [
+				{
+					"kind": "property",
+					"name": "inputs",
+					"signatureHashes": [
+						"f55d4ef23582a42daaf7465c9c468b8cbfb86eaadd39c38af33008346f82d28e"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "postProcessedOutputs",
+					"signatureHashes": [
+						"3147931adb972aee313033ef108b59e8cd94fe7b916e5e65db7965153a3df6a2"
+					]
+				}
+			],
+			"name": "Base_Ai_Cf_Zai_Org_Glm_5_3",
+			"signatureHashes": [
+				"36618514b8c1fea09b374ee56cc31ac5e9ee11c5076caa078df88c95ad235145"
+			]
+		},
+		{
+			"kind": "class",
+			"members": [
+				{
+					"kind": "property",
+					"name": "inputs",
+					"signatureHashes": [
+						"f8c8647c0ed22045dae64349a8aa82ddc8b5538c658f652ee8b554757ecd4d53"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "postProcessedOutputs",
+					"signatureHashes": [
+						"cd50bd5a6c06adb2b38666230e8192c7cd1448f31a5f0a91612038e0a5e6bcdd"
+					]
+				}
+			],
+			"name": "Base_Ai_Cf_Openai_Gpt_Oss_120B",
+			"signatureHashes": [
+				"721dff0e0fc6953fbd81151a14dfe1a41285cb994571e1f3f8ecfd7697b9e54f"
+			]
+		},
+		{
+			"kind": "class",
+			"members": [
+				{
+					"kind": "property",
+					"name": "inputs",
+					"signatureHashes": [
+						"f8c8647c0ed22045dae64349a8aa82ddc8b5538c658f652ee8b554757ecd4d53"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "postProcessedOutputs",
+					"signatureHashes": [
+						"cd50bd5a6c06adb2b38666230e8192c7cd1448f31a5f0a91612038e0a5e6bcdd"
+					]
+				}
+			],
+			"name": "Base_Ai_Cf_Openai_Gpt_Oss_20B",
+			"signatureHashes": [
+				"47058afde460a9a9d412e8c759d9e2af23de300abeec926437601fbe42952900"
+			]
+		},
+		{
+			"kind": "class",
+			"members": [
+				{
+					"kind": "property",
+					"name": "inputs",
+					"signatureHashes": [
 						"fb6a77867dc493947081d9c0ff6160db405bc7ec83deb1136acb10308c1ec338"
 					]
 				},
@@ -7014,6 +6995,13 @@
 			"name": "PromiseRejectionEvent",
 			"signatureHashes": [
 				"4e9d7f41c2080db55327de257908a34cef73b8cf4cddc1d88a7c97737c351f40"
+			]
+		},
+		{
+			"kind": "class",
+			"name": "Base_Ai_Cf_Google_Gemma_4_26B_A4B_IT",
+			"signatureHashes": [
+				"d9911a9ec7a9c0143e78157885dc2368b82366238b5e46a4653ec6c57f99a6f9"
 			]
 		},
 		{
@@ -7412,70 +7400,11 @@
 			"members": [
 				{
 					"kind": "getter",
-					"name": "locked",
+					"name": "images",
 					"signatureHashes": [
-						"e512da3d64769ff11a877e216835cfe41c5bca66a6b104d03db6888e604a8ec0"
+						"c26465bdcd1610c4b55ec2891cf63c7c197f0315fd8c523888f654af0da66190"
 					]
 				},
-				{
-					"kind": "method",
-					"name": "[Symbol.asyncIterator]",
-					"signatureHashes": [
-						"747f399831a76417c76dca140b205b24798832e101cc5d3375b4cf4b28f5efca"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "cancel",
-					"signatureHashes": [
-						"f88e4ff7c9a08a411a1534da011d3b0923e8b12cd46ddab7ac29c0bb5bbe70ec"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "getReader",
-					"signatureHashes": [
-						"18d2ab20552fc9a3a35c3942a73c77589338bb773dbd4841e070524b77d18e25",
-						"8ecce089a17cb2267f681a5b7d1ae63bc51fe19c5d1158b4d1258333d33427df"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "pipeThrough",
-					"signatureHashes": [
-						"1c7c77fa2feee8d6162655823e722e2274339b09c772d590b3e2f285681d5415"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "pipeTo",
-					"signatureHashes": [
-						"65908ca3e642a700eb5e2047fe4fe4ad3465dd4e4ded5e5ad5cfdbd4a218a250"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "tee",
-					"signatureHashes": [
-						"4ffba4589c733d17c30c6acc14ed415e0a457d24b4e65a0702216526e6f6af08"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "values",
-					"signatureHashes": [
-						"60de3dde419617a31d77204f7cce9fc528a5cba0101b9e7a8b29fae528628835"
-					]
-				}
-			],
-			"name": "ReadableStream",
-			"signatureHashes": [
-				"9f0a17d0f45a467c4d8e2d3e2b49850f13670f4118146dfd42ecfeb3d4c21702"
-			]
-		},
-		{
-			"kind": "interface",
-			"members": [
 				{
 					"kind": "getter",
 					"name": "running",
@@ -7557,7 +7486,7 @@
 					"kind": "method",
 					"name": "snapshotContainer",
 					"signatureHashes": [
-						"9d6b279f53a02790c6d55708f19e369cb9440adc49922cf674507ae4d4cfc68f"
+						"9ff5a706adc84e471fe41673fbc5420f89dc317597140ae83bb50dde2e5f15b0"
 					]
 				},
 				{
@@ -7570,7 +7499,73 @@
 			],
 			"name": "Container",
 			"signatureHashes": [
-				"9f2eb858e458a3c2ba41f91b893be6c40a929274176e502ae9e017cd2cd08995"
+				"59b4020239c64400abda3ddc946e8c4a42a6db40a4b9136523cf6c843bd932f6"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "getter",
+					"name": "locked",
+					"signatureHashes": [
+						"e512da3d64769ff11a877e216835cfe41c5bca66a6b104d03db6888e604a8ec0"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "[Symbol.asyncIterator]",
+					"signatureHashes": [
+						"747f399831a76417c76dca140b205b24798832e101cc5d3375b4cf4b28f5efca"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "cancel",
+					"signatureHashes": [
+						"f88e4ff7c9a08a411a1534da011d3b0923e8b12cd46ddab7ac29c0bb5bbe70ec"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "getReader",
+					"signatureHashes": [
+						"18d2ab20552fc9a3a35c3942a73c77589338bb773dbd4841e070524b77d18e25",
+						"8ecce089a17cb2267f681a5b7d1ae63bc51fe19c5d1158b4d1258333d33427df"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "pipeThrough",
+					"signatureHashes": [
+						"1c7c77fa2feee8d6162655823e722e2274339b09c772d590b3e2f285681d5415"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "pipeTo",
+					"signatureHashes": [
+						"65908ca3e642a700eb5e2047fe4fe4ad3465dd4e4ded5e5ad5cfdbd4a218a250"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "tee",
+					"signatureHashes": [
+						"4ffba4589c733d17c30c6acc14ed415e0a457d24b4e65a0702216526e6f6af08"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "values",
+					"signatureHashes": [
+						"60de3dde419617a31d77204f7cce9fc528a5cba0101b9e7a8b29fae528628835"
+					]
+				}
+			],
+			"name": "ReadableStream",
+			"signatureHashes": [
+				"9f0a17d0f45a467c4d8e2d3e2b49850f13670f4118146dfd42ecfeb3d4c21702"
 			]
 		},
 		{
@@ -7827,6 +7822,13 @@
 				},
 				{
 					"kind": "method",
+					"name": "mapVirtualHost",
+					"signatureHashes": [
+						"b541c4dc9973bc772384ea3e82041aa5420bde32f31890913c5360dbb7f9c36a"
+					]
+				},
+				{
+					"kind": "method",
 					"name": "passThroughOnException",
 					"signatureHashes": [
 						"009349a0a5abb859a152ca658926a03a70abafaef89b3c979993a4f8091731b6"
@@ -7879,7 +7881,7 @@
 			],
 			"name": "ExecutionContext",
 			"signatureHashes": [
-				"136054a11291ac4791eed3f6ebb8683c6644423025e3773cbc9412ae228170d5"
+				"e45c4cfbdd8ce4f178fd364bbe7a6dcc30b1088865449291fdf007ad13162402"
 			]
 		},
 		{
@@ -7910,7 +7912,7 @@
 					"kind": "method",
 					"name": "send",
 					"signatureHashes": [
-						"4aab139594e74332235d88ff124a14e66570907665f970ade3b902ab8ed8899b"
+						"e78a84ae42e00fa681a95e97f69b1e86e621fafc0b6fd5608a28de29069d0063"
 					]
 				},
 				{
@@ -7929,9 +7931,44 @@
 				},
 				{
 					"kind": "property",
+					"name": "bufferedAmount",
+					"signatureHashes": [
+						"f3e049d9f30e3f3f01ab75bb0cc423c0b50826e768942e4e5299378e8eeb75e9"
+					]
+				},
+				{
+					"kind": "property",
 					"name": "extensions",
 					"signatureHashes": [
 						"a5cc16b55586550c4efc94301679e73735e4c6b2216987191bd9e1b4d6f379f2"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "onclose",
+					"signatureHashes": [
+						"0a6e189091647fc7e5fe845354cbed5ae742421a9f97d3c37c072a8c3e340fb1"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "onerror",
+					"signatureHashes": [
+						"cbd8a528f1e6758c041714586630aace09c56219b69f0339203cb9ddc620f0a9"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "onmessage",
+					"signatureHashes": [
+						"07ecd4fba6c0086f245b410d22227ea79d21bc43408466d7fce07d527bd96925"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "onopen",
+					"signatureHashes": [
+						"3444280e5de4cc40f7bcf330cebccde761db1221d2c920d6eb05e41f94651d9f"
 					]
 				},
 				{
@@ -7958,7 +7995,7 @@
 			],
 			"name": "WebSocket",
 			"signatureHashes": [
-				"1ee7ae11e4f5324a3e8e6c7f61faad709495fce53bd1b9067c9eb6de5aa2deda"
+				"e585c68bfbde9fde696805b90daa3e85bfe7ec36897c79bd6ab311f8c8375edf"
 			]
 		},
 		{
@@ -8105,9 +8142,126 @@
 			"members": [
 				{
 					"kind": "method",
+					"name": "addParticipant",
+					"signatureHashes": [
+						"4570945e23e85dc9b9ffbe6bbe9321abb2dea0fc61867d9ed22084094112a892"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "ai_config",
+					"optional": true,
+					"signatureHashes": [
+						"55c0218262d7e4c90d5f4fb9117bc3f3164eaaa6e4918022295ec406a4731610"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "created_at",
+					"signatureHashes": [
+						"9fd3334b51daa384d30852cf2cdb33d1879d472169322845e94922745b7cbd96"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "id",
+					"signatureHashes": [
+						"42858c104d95ad943e3b088bc0da96d86ba9a8580ea905d943817fcd9b8cb5be"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "live_stream_on_start",
+					"optional": true,
+					"signatureHashes": [
+						"ed2872662873622c64b1bfc01dd79d64827578ffecf45d87ba92bb0e9235fcf9"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "persist_chat",
+					"optional": true,
+					"signatureHashes": [
+						"3b06f634084f78e84ba2eabc98a84265014e18afa64d251db925435a48f33fe4"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "record_on_start",
+					"optional": true,
+					"signatureHashes": [
+						"310f3563339d747cf6327512caf2602cda747bb2aff88162f2a8babc1b4fdb9d"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "recording_config",
+					"optional": true,
+					"signatureHashes": [
+						"0c5e3d2bbe3c6cf6bafcb531246cf1944ab000b6a7bdf959694f6a710cfa8f4a"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "session_keep_alive_time_in_secs",
+					"optional": true,
+					"signatureHashes": [
+						"5035b09ec5a67f4da89227f90aeb5c331796bde7ae79e9fc5379611bc26f2994"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "status",
+					"optional": true,
+					"signatureHashes": [
+						"8ff5867cf38ca74706e08c2c3b1150847373d4c5b26f7f4ead43f4651b5e9cb4"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "summarize_on_end",
+					"optional": true,
+					"signatureHashes": [
+						"eda4e1fbc643a3546edd5d392c3ac0f3670963d3f524ac71ca5bf8b280db952c"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "title",
+					"optional": true,
+					"signatureHashes": [
+						"3fa11fbc881320cff422530640ebc44543ec98979a4c6b55ceb444ac990e6681"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "transcribe_on_end",
+					"optional": true,
+					"signatureHashes": [
+						"71853518786265c76268f88b140e16566d0222489bbb587ea243d054880c0dc3"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "updated_at",
+					"signatureHashes": [
+						"604a70db7749ca92a7932012deb762c4d9857bf85709903cbfc3431e30c3dd1d"
+					]
+				}
+			],
+			"name": "RealtimeKitMeeting",
+			"signatureHashes": [
+				"76d019aec487f72f3cb77d8749ec028bec278da16e0ade8a052c3168cae13869"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "method",
 					"name": "address",
 					"signatureHashes": [
-						"9c2e322ea18bd5aa87ee112f4c739f3d7024f3a9d0794e1270fc9909fb9225dd"
+						"79f660bbb82cdc234314a637bc08e65cb60a9f23cb5122bef649f2d68d172bf1"
 					]
 				},
 				{
@@ -8121,7 +8275,7 @@
 			"moduleSpecifier": "cloudflare:node",
 			"name": "NodeStyleServer",
 			"signatureHashes": [
-				"89e305a66ab69657bc32ad58f4bea1230331d83f92f993587223975bd161c1fa"
+				"0e4d66d0e98facd06413fa493005444608e1fce83e056a31c9f3313055849cd4"
 			]
 		},
 		{
@@ -9166,7 +9320,8 @@
 			],
 			"name": "ServiceWorkerGlobalScope",
 			"signatureHashes": [
-				"779b6e36f20a7736c65fe614b93dcd182ce58188c8e2aba1a41118076f74e3ca"
+				"b30ef1406c511c4d6938cd275d6d8566f1a51b5a96e984e17626bdb95c403f59",
+				"bb7bc397c0c46dc1e44aa8ef783014449c8bd6e0a5bad5e47937e3b899d417c7"
 			]
 		},
 		{
@@ -9211,6 +9366,57 @@
 			"name": "ImageHandle",
 			"signatureHashes": [
 				"6f7793129fa8816ab5e049222cd97f2963b1f082150bd9374bd6ade3af150eae"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "method",
+					"name": "clip",
+					"signatureHashes": [
+						"d84b0d64a49dca7aea0402af34fa02c5759bc7ae3b0cfa984605bb4d61baff28"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "createDirectUpload",
+					"signatureHashes": [
+						"da9e351a0ae4926188b424840cbe5721dd67211376b8ad8958fef8b931865b27"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "upload",
+					"signatureHashes": [
+						"5201b4082e6a968a51da0839925bdf635b8b883acacdeae83e6105f3d105eaea"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "video",
+					"signatureHashes": [
+						"37606853d8fd2ad4f9eb41f49f58390f5aaf21e164d3d46940b84b1a843eca13"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "videos",
+					"signatureHashes": [
+						"0d19891e1d3a6ff601bb76a9a6459737c51d96fff0a9a6b6ebab67980e7b40a8"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "watermarks",
+					"signatureHashes": [
+						"4903fe8b556b13c65f78d1e9dea765809d74d3bc8dcc8c993b60658ad026acb1"
+					]
+				}
+			],
+			"name": "StreamBinding",
+			"signatureHashes": [
+				"6dca7b5ece8f206a0a326a828369669f3ab41ab95a98cc9718f9e601dd48259f"
 			]
 		},
 		{
@@ -9702,43 +9908,15 @@
 			"members": [
 				{
 					"kind": "method",
-					"name": "createDirectUpload",
+					"name": "createMeeting",
 					"signatureHashes": [
-						"da9e351a0ae4926188b424840cbe5721dd67211376b8ad8958fef8b931865b27"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "upload",
-					"signatureHashes": [
-						"5201b4082e6a968a51da0839925bdf635b8b883acacdeae83e6105f3d105eaea"
-					]
-				},
-				{
-					"kind": "method",
-					"name": "video",
-					"signatureHashes": [
-						"37606853d8fd2ad4f9eb41f49f58390f5aaf21e164d3d46940b84b1a843eca13"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "videos",
-					"signatureHashes": [
-						"0d19891e1d3a6ff601bb76a9a6459737c51d96fff0a9a6b6ebab67980e7b40a8"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "watermarks",
-					"signatureHashes": [
-						"4903fe8b556b13c65f78d1e9dea765809d74d3bc8dcc8c993b60658ad026acb1"
+						"6e083ffc644532ebe91b1cba7e12ccdb18694848075542e834d7d5366d6bcccc"
 					]
 				}
 			],
-			"name": "StreamBinding",
+			"name": "RealtimeKitBinding",
 			"signatureHashes": [
-				"635cfd48c4d8a3438d34434a97dd0fc6737825c7030e5700304d3be9226699cd"
+				"890eb4fbff60e721da173a908de72ff39cbd83c8a42b3b8de25a466f097f2c08"
 			]
 		},
 		{
@@ -9820,9 +9998,51 @@
 				},
 				{
 					"kind": "method",
+					"name": "info",
+					"signatureHashes": [
+						"eb3b5c34f086e874d39c526d99e27b941e754c154270552d4db9b8ba0bc8ea8f"
+					]
+				},
+				{
+					"kind": "method",
 					"name": "listTokens",
 					"signatureHashes": [
 						"5934658b1698d0e4e35001c0360755cbac1948e72f476bb40c737fcbea418bc8"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "log",
+					"signatureHashes": [
+						"79e321629b469d042c912fe280e78b374d976e5175bff0fbf1d1d6a85f1e573a"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "readBlob",
+					"signatureHashes": [
+						"135abf1e6b34c8777d7341c19a1f80f08bd48f85a191cfbc933e04407949bcbb"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "readCommit",
+					"signatureHashes": [
+						"2618595f0a79c368f33beb3c479751ce1b450a33897d127377676327b3c67001"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "readFile",
+					"signatureHashes": [
+						"59fb6c2a1dcaac75b0833d1c5017f8cd6e95bdf8d532dbfd6924f1b5dc1567ee"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "readTree",
+					"signatureHashes": [
+						"f4f40e341c0fc045e7c2ac4aab4b7da753f3217308a8e3d60a0222e93e10db08"
 					]
 				},
 				{
@@ -9835,7 +10055,7 @@
 			],
 			"name": "ArtifactsRepo",
 			"signatureHashes": [
-				"bea054c24758dfeb7ae3382e4089e714c732740b6b6e598f346bc3d5ce73f6d3"
+				"9e8f7fa0bc3994add9e5f1c3b3f41d9c1dcc025519e64fb8da5132a5917d5d27"
 			]
 		},
 		{
@@ -10049,6 +10269,13 @@
 				},
 				{
 					"kind": "method",
+					"name": "get",
+					"signatureHashes": [
+						"5d768afa2eb3ca4bfb4a9e466247554b755ba24741cbde5541b098aaea112838"
+					]
+				},
+				{
+					"kind": "method",
 					"name": "list",
 					"signatureHashes": [
 						"6c66c7383aeddf6fa8f1fd058baf15c0e120510da3c6bc2570b46e40ff5c4e1e"
@@ -10064,7 +10291,7 @@
 			],
 			"name": "StreamScopedCaptions",
 			"signatureHashes": [
-				"0104bab12f548da7440769948ff9642c918a1aba7fdad1dd9466d1ad6584dc6f"
+				"6298929c176ee0ece41929910df913957d0053adc1792b22d9b666a3f02d5932"
 			]
 		},
 		{
@@ -10158,7 +10385,7 @@
 					"kind": "method",
 					"name": "generateToken",
 					"signatureHashes": [
-						"ab0ef618bfaa07056de675dbdf9e7f2fda49e7b2570dd1e74dea6f421e3d6197"
+						"5686fd8a9654fd3463cafba9e7684affdc8eab9d225117741c8ad71bdcf8315b"
 					]
 				},
 				{
@@ -10192,7 +10419,7 @@
 			],
 			"name": "StreamVideoHandle",
 			"signatureHashes": [
-				"35b5dec5e2e5d92b7a182530180709d9183e508ec4017ef10861249597f731f5"
+				"141d92c0423e7c0592ffc9e0905744ff44d344ca69eec04056c434fed3ec1c92"
 			]
 		},
 		{
@@ -10368,6 +10595,13 @@
 				},
 				{
 					"kind": "method",
+					"name": "getActiveSpan",
+					"signatureHashes": [
+						"67bf7b2f3f369ce6d0b3faf6c3883a7f6319f0572bd305109c97392c9540f821"
+					]
+				},
+				{
+					"kind": "method",
 					"name": "startActiveSpan",
 					"signatureHashes": [
 						"b5aa3b412223606759dfa5b18b4a9acfe85004cb290df2e64de075df54a31bd0"
@@ -10381,6 +10615,13 @@
 					]
 				},
 				{
+					"kind": "method",
+					"name": "withActiveSpan",
+					"signatureHashes": [
+						"847840bd26de252cfdaa6578a8a2baac893cbaee631f6ba929dede7b3aeae224"
+					]
+				},
+				{
 					"kind": "property",
 					"name": "Span",
 					"signatureHashes": [
@@ -10390,7 +10631,7 @@
 			],
 			"name": "Tracing",
 			"signatureHashes": [
-				"662cc0b45273a3a73804cacb236460ba7cd7382a4cde27428aa8665740b05de2"
+				"2362e336fb8c220e9ed433bcaa06389bc700bf530035c86d9e380594b261fce7"
 			]
 		},
 		{
@@ -10459,16 +10700,16 @@
 				},
 				{
 					"kind": "property",
-					"name": "headers",
+					"name": "canBeForwarded",
 					"signatureHashes": [
-						"775eff9e531a22104591c336f1c34c27cac6b5e71fa5a4191ae18949d3986375"
+						"585da2bd7f8510c3839d77a78d221be70a5ae54079974cead60098b2ae86fac1"
 					]
 				},
 				{
 					"kind": "property",
-					"name": "raw",
+					"name": "headers",
 					"signatureHashes": [
-						"86878a2624bc1ad4966ff14a0c7414509b29c0b0f348c0d46299af90db68cd81"
+						"775eff9e531a22104591c336f1c34c27cac6b5e71fa5a4191ae18949d3986375"
 					]
 				},
 				{
@@ -10481,7 +10722,7 @@
 			],
 			"name": "ForwardableEmailMessage",
 			"signatureHashes": [
-				"6e4e1af8fab768199382aaff2c02583af70ed87f36c1b0e6ac3b19fa07da715d"
+				"002bee0c3f914a933d43794beab6a42cf6735715c431595d552053b51a8a03ec"
 			]
 		},
 		{
@@ -10652,6 +10893,22 @@
 			"members": [
 				{
 					"kind": "method",
+					"name": "getToken",
+					"signatureHashes": [
+						"dd68aebd217d0a5f166e535862797df575743e66926634a5593e8a2189b49f92"
+					]
+				}
+			],
+			"name": "OidcTokenBinding",
+			"signatureHashes": [
+				"a63d92ea43a22b1d0fe5ab78672ea49b4169ae5a3b0abe0527528545dc78ce62"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "method",
 					"name": "getUnredacted",
 					"signatureHashes": [
 						"c3ed71f021f7215c0bc96e16379bca7213f9ab81471d2700326883bd2eaa0f04"
@@ -10759,6 +11016,29 @@
 			"name": "MediaBinding",
 			"signatureHashes": [
 				"cebdf34488c9d3b1210be285859c1570ac5e285a37cbf1bc049bb412966bf9b0"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "method",
+					"name": "invalidate",
+					"signatureHashes": [
+						"e55442f017992aa9a75613df6f09fd41befae8152b6e33c4f88f3a91f6652ff0"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "purge",
+					"signatureHashes": [
+						"eb06d1c91dbcd686c365d5f40389052de28fa8ba812984d3028c15ee47bf8a88"
+					]
+				}
+			],
+			"name": "CacheContext",
+			"signatureHashes": [
+				"c0c3b7c42304fd8e47a538c50be22ada5816a39e98585e3eae1c682ed4c989cf"
 			]
 		},
 		{
@@ -10900,6 +11180,22 @@
 			"members": [
 				{
 					"kind": "method",
+					"name": "next",
+					"signatureHashes": [
+						"223d3b764e192848ece1d510c485f69950d1dd062f420699d1555fcd08620144"
+					]
+				}
+			],
+			"name": "WorkflowInstanceSubscription",
+			"signatureHashes": [
+				"c9be42ce1fe2e53b4056d7c5daf6415a476b13cc3fdc3f93bf0f45fb0c37da2e"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "method",
 					"name": "noRetry",
 					"signatureHashes": [
 						"3fd87a6a42dfcf1f5e5e19c77d804bbc31af3ec2075c5ef9699f4394540bd953"
@@ -10969,15 +11265,15 @@
 			"members": [
 				{
 					"kind": "method",
-					"name": "purge",
+					"name": "query",
 					"signatureHashes": [
-						"eb06d1c91dbcd686c365d5f40389052de28fa8ba812984d3028c15ee47bf8a88"
+						"a1f98e1d400ff764b28ca5c29a6b40b47329fbde591d61aea89d8464f1502376"
 					]
 				}
 			],
-			"name": "CacheContext",
+			"name": "AnalyticsSQLBinding",
 			"signatureHashes": [
-				"15aba9f6a1e2554293ae9f69fabfa8ecacbcc8271fd3543504999635b7c3856e"
+				"3ee0d340f2db2f27650d7015b5a310bc56b4ab7facd54fd7d1d96d2f87e134e8"
 			]
 		},
 		{
@@ -11281,7 +11577,7 @@
 					"kind": "property",
 					"name": "@cf/google/gemma-4-26b-a4b-it",
 					"signatureHashes": [
-						"fa6be9b5d446ca0e055677c31c31e8bae19a034603dc96dd28b0591ff8c05b66"
+						"0105bebb6e67cd8c66f7bfe1dc63204de034d2118fbd7beda45b176c6ea35219"
 					]
 				},
 				{
@@ -11510,6 +11806,13 @@
 				},
 				{
 					"kind": "property",
+					"name": "@cf/nvidia/nemotron-speech-streaming-en-0.6b",
+					"signatureHashes": [
+						"c343099daee358cededca3d06a79f20da0855a2e968eddc6274d656e39486d71"
+					]
+				},
+				{
+					"kind": "property",
 					"name": "@cf/openai/gpt-oss-120b",
 					"signatureHashes": [
 						"0dec3aed79d0ba1c37b723bd975daa9665235e77917e3ba7472a67c149180d03"
@@ -11629,13 +11932,6 @@
 				},
 				{
 					"kind": "property",
-					"name": "@cf/runwayml/stable-diffusion-v1-5-img2img",
-					"signatureHashes": [
-						"aa19b79f8087796c583e05b1a8a21ccc57f291444c274087845f2699a62cb609"
-					]
-				},
-				{
-					"kind": "property",
 					"name": "@cf/runwayml/stable-diffusion-v1-5-inpainting",
 					"signatureHashes": [
 						"ce6d369ed338d7ca279cca3a4260ca3c78dd09dacc26dda388d10d32d702ee26"
@@ -11695,6 +11991,13 @@
 					"name": "@cf/zai-org/glm-5.3-flash",
 					"signatureHashes": [
 						"9c8cca37826ad75e5e781b30e65b53262e6b83757ac1423665c68eae87108065"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "@cf/zai-org/glm-5.3",
+					"signatureHashes": [
+						"bb085f7fb1d4fb351aab7283aec1a5aa5e57a9d7093389c2e1accda6858e757a"
 					]
 				},
 				{
@@ -11777,7 +12080,7 @@
 			],
 			"name": "AiModels",
 			"signatureHashes": [
-				"34111143567130145d504d96a5a38855e5762471270749d2023b0add1fd4dd3e"
+				"40623696b80279b4561327dee87442b6916e752952479368387ce35e05ef0896"
 			]
 		},
 		{
@@ -11841,6 +12144,211 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "ABORT_ERR",
+					"signatureHashes": [
+						"99a33736a25ffe5df94fcea0536c59bd4dab6b0607cdebdc3e7a82462976f7af"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "code",
+					"signatureHashes": [
+						"bf69a918b899e5986b97233675bde53847735ff0c35697ade7309878addbf9a1"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "DATA_CLONE_ERR",
+					"signatureHashes": [
+						"eeda122b1638c37b31899496dd6f2d66a3a5c9367d47dccd394cfe67971b489d"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "DOMSTRING_SIZE_ERR",
+					"signatureHashes": [
+						"943f9bf591f3e010c4f735142b5293c1692285326b7a0005758834b38a69ca3f"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "HIERARCHY_REQUEST_ERR",
+					"signatureHashes": [
+						"3ceaf4d4d26a7b62340cd44afbbd02e32f7c931219346b7ffc891a168e5362b7"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "INDEX_SIZE_ERR",
+					"signatureHashes": [
+						"fdf3148a6d69ac8a8429a8ee7f8f35a7102b72f5238193a02b94591035d8fe28"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "INUSE_ATTRIBUTE_ERR",
+					"signatureHashes": [
+						"dc980a064462f2a071b10474f98e7cb0f2cd944545c74007de9cd02404fef76f"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "INVALID_ACCESS_ERR",
+					"signatureHashes": [
+						"dfe4724d4bc1e5a8c19fbb05dff2325133924554b2af0b92ff9362d5e92cf785"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "INVALID_CHARACTER_ERR",
+					"signatureHashes": [
+						"7242364a4433fc5b3ba8df62329b332b35e4f7cbc4093a5da8bf6322eebf30d1"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "INVALID_MODIFICATION_ERR",
+					"signatureHashes": [
+						"9149a115dc4733a0d9299a250cd59d70a84ac751b2f4882a9f32a4f7addb20aa"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "INVALID_NODE_TYPE_ERR",
+					"signatureHashes": [
+						"92b874eda9677d5bf4e9ded8b15869f29dfebacfdaf9dd71840a03820a158876"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "INVALID_STATE_ERR",
+					"signatureHashes": [
+						"3391b74c13856b7ee6f057280e2e9402c921a8a4e756e247f0b43d093bc8388f"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "message",
+					"signatureHashes": [
+						"f5f2408d3d402f8bdf6df82bdcd28d6a6ab99746fd208ed0e61da7dfca43592e"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "name",
+					"signatureHashes": [
+						"c2a12001c9d2b754abb565686758f5bd5be0ba3f82f7fa76fd94aa64dc0bd205"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "NAMESPACE_ERR",
+					"signatureHashes": [
+						"593e216b93c7f26aaaaaed5fcb60ad4ce7fc34b00c1ddd4c35f8f28c6baf2325"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "NETWORK_ERR",
+					"signatureHashes": [
+						"e0e5cf515da921a1dabf46480b723042b1a4183361102347510bedfb00cc720a"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "NO_DATA_ALLOWED_ERR",
+					"signatureHashes": [
+						"a12062dbbb3e2ea6009d40510f30a6021c5e67369643524b02a2b8020a37eb4b"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "NO_MODIFICATION_ALLOWED_ERR",
+					"signatureHashes": [
+						"ee4c95ad99bc959fec27af945338bb96d3f0917df859650db68d400fa9dc319a"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "NOT_FOUND_ERR",
+					"signatureHashes": [
+						"6bc176cb07b006c41d1ff4f0e8922439ca164ce99b60ce4e162524cb219e684b"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "NOT_SUPPORTED_ERR",
+					"signatureHashes": [
+						"5ec664b56ce6587522415ef67e9429f96ea3bf2ad2b0e31479381699360536ed"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "QUOTA_EXCEEDED_ERR",
+					"signatureHashes": [
+						"e54dcabc20d8e29bc2289881d14ee73be99639f6baf4d6e131f78449cc11049c"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "SECURITY_ERR",
+					"signatureHashes": [
+						"4be70193c035b309694930ec6719f7c073f57eb0c8091f25fa68bec58db6f35a"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "SYNTAX_ERR",
+					"signatureHashes": [
+						"8ee9da817cef852fabf167f44d5d04bd42438046a7b3f109acbc38f7ca4f65a3"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "TIMEOUT_ERR",
+					"signatureHashes": [
+						"49ee98d69f518af262fc1858ed74e7bd2f20717eba316c0fd61ff436c80d450e"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "TYPE_MISMATCH_ERR",
+					"signatureHashes": [
+						"cfa661dca720696fd659a1646103f9b6011e1bb3e37f212a17a727b0ccec7126"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "URL_MISMATCH_ERR",
+					"signatureHashes": [
+						"d74cef1a8d938cc8e5d8722176254100d14ad34843005dd4a260969ded61ddb1"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "VALIDATION_ERR",
+					"signatureHashes": [
+						"b9e324475ad05b2ab962fc41a0309e43bdeb3304748d9233cdb3a6a24022e6ea"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "WRONG_DOCUMENT_ERR",
+					"signatureHashes": [
+						"c7f53cda47ec19686a64c95bb4f7c00ed9a502d4cfdc2554f0595b532985692f"
+					]
+				}
+			],
+			"name": "DOMException",
+			"signatureHashes": [
+				"8bdb1f44d41e45814f33f6683f29115e358f142c76cfffa9bbef752b17dcb818"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
 					"name": "abort",
 					"optional": true,
 					"signatureHashes": [
@@ -11883,6 +12391,102 @@
 			"name": "UnderlyingSink",
 			"signatureHashes": [
 				"8620f4da83347fbc0d31008b166d440bc15737346fb1c938f2183c51dabbeda1"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "access_key",
+					"optional": true,
+					"signatureHashes": [
+						"58a100e0afaa4421bde10c4cb20bbb6c64b192b0f0f615062f3b8ac619c98072"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "auth_method",
+					"optional": true,
+					"signatureHashes": [
+						"1da23929745d4580191236becfc92eccbfcc1fa2fe8541d054e4ac64064008a5"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "bucket",
+					"signatureHashes": [
+						"db0e7f30e6de22ff9ea265925e3f278abb178eafbcd8fdca1f0b703e21d26b8a"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "host",
+					"optional": true,
+					"signatureHashes": [
+						"954c54a04878d509cae916bb4acc6b49056d684fe93a19cad52dff8bdb982d73"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "password",
+					"optional": true,
+					"signatureHashes": [
+						"5be85f598fd57db52c4fe8a9be1ea22f415c3aa4979270b9eabbf1ece9f01743"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "path",
+					"optional": true,
+					"signatureHashes": [
+						"61606cbe2f315d3974c4657917c38d27cc381bc5291d9b98e8b0021477f2050f"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "port",
+					"optional": true,
+					"signatureHashes": [
+						"a8aa8eccec377b3aad2a2238d07a8c289b79118c88b251d3a2be320f88f7c9b0"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "private_key",
+					"optional": true,
+					"signatureHashes": [
+						"647364d686f43ddf702f53fd328783d25768ead93bb13267431ee3403efb9c0e"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "region",
+					"optional": true,
+					"signatureHashes": [
+						"b46e80f9c1b2fc99f7d20cdb6eb0945a570b798fdaa00721ef7fe8ea3ff277fa"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "secret",
+					"optional": true,
+					"signatureHashes": [
+						"c9067985ae2077a63a2b7a3f6d7e8f9b02dc342607a60b530ed8156e57bd6fb7"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "username",
+					"optional": true,
+					"signatureHashes": [
+						"a1ef4cef93c5784accd4060b73e52883e8ab05a5a488df9f700a7a9d697ed770"
+					]
+				}
+			],
+			"name": "RealtimeKitStorageConfigBase",
+			"signatureHashes": [
+				"89847cd879b234051acd80204f3fd8fe8cdc4bfe8fdd19d38e69e9cb3aec9f34"
 			]
 		},
 		{
@@ -12288,6 +12892,87 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "ai_config",
+					"optional": true,
+					"signatureHashes": [
+						"55c0218262d7e4c90d5f4fb9117bc3f3164eaaa6e4918022295ec406a4731610"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "live_stream_on_start",
+					"optional": true,
+					"signatureHashes": [
+						"80aadaa42c18032de9a28eb5e091ea2da5efbd9bb6788a13f01a3515d46a7350"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "persist_chat",
+					"optional": true,
+					"signatureHashes": [
+						"3b06f634084f78e84ba2eabc98a84265014e18afa64d251db925435a48f33fe4"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "record_on_start",
+					"optional": true,
+					"signatureHashes": [
+						"857d8156709c30461e05e21174c016127428d7099c341f6dbedbcfdd9bf82a58"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "recording_config",
+					"optional": true,
+					"signatureHashes": [
+						"c81a3679eac768041fc78536a18d9471abfaaf01a6cc4e7848393d9de11ea6e5"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "session_keep_alive_time_in_secs",
+					"optional": true,
+					"signatureHashes": [
+						"5035b09ec5a67f4da89227f90aeb5c331796bde7ae79e9fc5379611bc26f2994"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "summarize_on_end",
+					"optional": true,
+					"signatureHashes": [
+						"eda4e1fbc643a3546edd5d392c3ac0f3670963d3f524ac71ca5bf8b280db952c"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "title",
+					"optional": true,
+					"signatureHashes": [
+						"4b12e8cb178b15c06882a8e6a6de156b2251395ad5b0c72972c3446abdb6cbac"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "transcribe_on_end",
+					"optional": true,
+					"signatureHashes": [
+						"71853518786265c76268f88b140e16566d0222489bbb587ea243d054880c0dc3"
+					]
+				}
+			],
+			"name": "RealtimeKitCreateMeetingOptions",
+			"signatureHashes": [
+				"ad3f462f7fef8ab57fb7a58581a767f00d93218687bc3055d637f041bb6789d3"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
 					"name": "alg",
 					"optional": true,
 					"signatureHashes": [
@@ -12391,6 +13076,22 @@
 				},
 				{
 					"kind": "property",
+					"name": "priv",
+					"optional": true,
+					"signatureHashes": [
+						"9a30674bc10ef599246cb622963b8324556a82c18aa3ccd730179add5e7bcbcd"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "pub",
+					"optional": true,
+					"signatureHashes": [
+						"f357581c1a9dd9acf2c86ca473244805b07d361957d3314e8e998bbb1838f147"
+					]
+				},
+				{
+					"kind": "property",
 					"name": "q",
 					"optional": true,
 					"signatureHashes": [
@@ -12432,7 +13133,7 @@
 			],
 			"name": "JsonWebKey",
 			"signatureHashes": [
-				"bf1012b3e08b70e1751f239d64d0a7c784b3fe05074ff869fe54bf45e13eb36d"
+				"f02a95fe667fd7e003e08a165e93185c7774cbe565e3c74b5f1b613ae3a44fa7"
 			]
 		},
 		{
@@ -12641,6 +13342,13 @@
 				},
 				{
 					"kind": "property",
+					"name": "customerCode",
+					"signatureHashes": [
+						"b7a941cc5618a1508515b17241fa099cf46901285194c8e8f87b4b1c97177717"
+					]
+				},
+				{
+					"kind": "property",
 					"name": "dashPlaybackUrl",
 					"signatureHashes": [
 						"8838d7a42443b149fee40417b3b989e889e4cc71b3f4badb27579dcd637eb4d9"
@@ -12805,7 +13513,7 @@
 			],
 			"name": "StreamVideo",
 			"signatureHashes": [
-				"ac9ea390e227c5e0dcc191b892b0b44860305c7ccece2f2fd18848ab58aa4e56"
+				"e28f18007bf8943ac762b7ea70ae53eda105a5051511230407c09ce83386e488"
 			]
 		},
 		{
@@ -13218,6 +13926,14 @@
 				},
 				{
 					"kind": "property",
+					"name": "originRangeRequests",
+					"optional": true,
+					"signatureHashes": [
+						"d9e07e309a1bfd23297e945552d1d77a0c438b8a4dfff02cf23571c47d1fe9fc"
+					]
+				},
+				{
+					"kind": "property",
 					"name": "polish",
 					"optional": true,
 					"signatureHashes": [
@@ -13283,7 +13999,7 @@
 			],
 			"name": "RequestInitCfProperties",
 			"signatureHashes": [
-				"934c032fc56758e1f43d498922752d9085af103ac81d402002c6bcbb93c0dbe8"
+				"b87ce42b9e7f6dff47e1027722ddb62868cc6e82ca1f8598abb1cfec16ab77ce"
 			]
 		},
 		{
@@ -13446,8 +14162,9 @@
 				{
 					"kind": "property",
 					"name": "attributes",
+					"optional": true,
 					"signatureHashes": [
-						"b2bdf6012b260120d5f729169ed5fccdf886e91a8f8d4863a76016bbeccb511d"
+						"3f2d3df8320599d77c885498fff84200c285d54a045167d8f143ba84cf3ea79a"
 					]
 				},
 				{
@@ -13485,7 +14202,7 @@
 					"kind": "property",
 					"name": "info",
 					"signatureHashes": [
-						"169d742ef3ec2c3ff88ba0b3c6efb577e5c0cdce17a48e6910368930611fa0a6"
+						"8e3520dfb1d5c6c6e2f095e360dc5dcd6c1dc9358eca6c262a801b8d49eb203d"
 					]
 				},
 				{
@@ -13540,7 +14257,137 @@
 				"TailStream"
 			],
 			"signatureHashes": [
-				"d8e8160de2bce6d8c69f93b9debaddf2e41cb8c64a0dbaa68f4d93de75b988ee"
+				"28df62e7cad402e0c7b5d421a5411c9ca9bcb907dcf2fe0992752e002167d3a9"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "attributes",
+					"optional": true,
+					"signatureHashes": [
+						"617700349a460be514c49bc845775d98e045000837b769d17d7d8f0d7c730bcc"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "context",
+					"signatureHashes": [
+						"2eb36a96f2f6912f7bfdaf3ae7c86933462756f4d539ac63e31e4d9182dd3661"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "droppedAttributesCount",
+					"optional": true,
+					"signatureHashes": [
+						"a93a1a16aa22325cf8ce26d24039c97bd719626f30b511f5c93cbd41b76b05be"
+					]
+				}
+			],
+			"name": "TracingSpanLink",
+			"signatureHashes": [
+				"2d91ec6dab2915b845209f0f217696737c16e3d4f57a6e81bec9c1e9c1355fbf"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "attributes",
+					"signatureHashes": [
+						"5cda3596ebd2a67d9037a834d8086173de1b2d4f18a1236eec45f95af2fb68be"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "context",
+					"signatureHashes": [
+						"7858830d287b582626a7c5e54580913945175f0847eae790c4d8d9d9839212c5"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "droppedAttributesCount",
+					"signatureHashes": [
+						"302f19dee4ba7d8c7a97826a1008975a7fc667bd59fb5c396be8b466c7549cc8"
+					]
+				}
+			],
+			"name": "SpanLink",
+			"namespacePath": [
+				"TailStream"
+			],
+			"signatureHashes": [
+				"25ed89584beb9997258c59ba95e2105b643da42571adcda22cd329ea78aad3e1"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "audio_config",
+					"optional": true,
+					"signatureHashes": [
+						"3af90037a4a26cbac757b3d391bb85b12e5acf3b49457ba63f9b66723adb22c6"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "file_name_prefix",
+					"optional": true,
+					"signatureHashes": [
+						"5eab7b3eebacce2aeb06c4a398f423eec3c98237dc949347d6810a46362c1ef4"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "live_streaming_config",
+					"optional": true,
+					"signatureHashes": [
+						"ceb7a204dd012ed9d72dcf6ea86471a545a16b6ccbfa5901987debc59091c281"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "max_seconds",
+					"optional": true,
+					"signatureHashes": [
+						"49bef56182e572333958fdfe3d99b413c2458c2133febd2cd43948e6bce48fc5"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "realtimekit_bucket_config",
+					"optional": true,
+					"signatureHashes": [
+						"83c32471d64906fd8026b7a9841a77f4a068618aeb255c59fa2024b56bbd93cd"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "storage_config",
+					"optional": true,
+					"signatureHashes": [
+						"2e7663eb1127e0c6bb9cff1a5575b2266dda9def1d69ba8ebdc57ce8036b6d08"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "video_config",
+					"optional": true,
+					"signatureHashes": [
+						"8309b3909367fb0317d7615fdf898d8c29dec9fd66bf0b6d1a04f64c02e71375"
+					]
+				}
+			],
+			"name": "RealtimeKitRecordingConfig",
+			"signatureHashes": [
+				"9accb8a75b30431163477aa533ad213d6f60fa48f32d46d20e54dbd67644ccb3"
 			]
 		},
 		{
@@ -14022,6 +14869,71 @@
 			"name": "Ai_Cf_Openai_Whisper_Large_V3_Turbo_Input",
 			"signatureHashes": [
 				"d456f2b00302fd83479186d6572b8f0c4c783b339f9c0f5fbb148e11dc35c958"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "author",
+					"signatureHashes": [
+						"19835c049b3c2f3ea72048d0084e2381ff70235dee218c41346a26e12fc04af1"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "authoredAt",
+					"signatureHashes": [
+						"b80d5646a8f5971b0d644003794af2e7c792c3b7397c971c3489656528cfb8ec"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "committedAt",
+					"signatureHashes": [
+						"79fb9cf59a2b96a48cfd9e4b31a9e7beb5bee2adcd9388b4badb47a0c1083e89"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "committer",
+					"signatureHashes": [
+						"fa6df43550335cfd5602a595f5833344ec7af6fc3049c43cfb3a4c1ce847b704"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "hash",
+					"signatureHashes": [
+						"1711a6716940ea1c4c99e1ec5bb5a9c45e6de6d05fd50d1160fcc91b37b97a2a"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "message",
+					"signatureHashes": [
+						"cfcf19267ec7b1793f82ed5250e5d2cd66b204e97aa1d051871d96d1479f5aa5"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "parents",
+					"signatureHashes": [
+						"c67849cd7e061bdebe162fba2b78a1157dcf10170357b5a896f9d111a00285ee"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "treeHash",
+					"signatureHashes": [
+						"ac0251ad3170ea21c4c60b4a8d3406845953aea3b30bcbda7d601947bb47959b"
+					]
+				}
+			],
+			"name": "ArtifactsCommitMetadata",
+			"signatureHashes": [
+				"43be770f065c9cbb4e0010180361a7b4aee0f7ed073ce96f7582a5872e79de89"
 			]
 		},
 		{
@@ -15427,13 +16339,13 @@
 					"name": "source",
 					"optional": true,
 					"signatureHashes": [
-						"7cd5f706ba529dbb1f41a9cbf522708840e697b7c9ff99f403361aaac5535662"
+						"57f65acf1314c2fa3c790bd05110be0e279f0c1ddb256ed90406f128ecaf3212"
 					]
 				}
 			],
 			"name": "MessageEventInit",
 			"signatureHashes": [
-				"e21b542609df9e5febfa6a9c24dde0954a35f2815eb5f877e97d936bd4fd1059"
+				"b2883047a0c79ba60ba09254b3ce1f418df4fa94f79d5d907ec3cc6ebdc69df7"
 			]
 		},
 		{
@@ -15525,6 +16437,36 @@
 			"name": "RequestInitCfPropertiesR2",
 			"signatureHashes": [
 				"e03d0a51aa7d63b6bdfce178d339c36297faf5a926e7271ed214b2c323f0289a"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "bytes_read",
+					"signatureHashes": [
+						"2499315aadfe6e5f7788632c3b3a2c62897f709edc8111a00f3682c00792c8e4"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "elapsed_ms",
+					"signatureHashes": [
+						"8446cb76337063990f6a9e8f22e8fd5ff7de38289973ce30dc5c57a0a356a008"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "rows_read",
+					"signatureHashes": [
+						"981f031d85f50dd153dac262358990fd05cdfe98064f303a8bd9e5dee6c53e3e"
+					]
+				}
+			],
+			"name": "AnalyticsSQLStatistics",
+			"signatureHashes": [
+				"20f808cb592b81c9c3a4370cefcfb57130e9e173fc4c6cde47f53582868f31a0"
 			]
 		},
 		{
@@ -16474,6 +17416,39 @@
 				{
 					"kind": "property",
 					"name": "channel",
+					"optional": true,
+					"signatureHashes": [
+						"6c0b2a83b6f1315eebf6f250f4a8734ddb67891dd51a0d11f6681f04ce69f8eb"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "codec",
+					"optional": true,
+					"signatureHashes": [
+						"3cae3c5f6d99bfd8aff682a001d5e27594c99f91cdaa762a775ddaa817fd7b81"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "export_file",
+					"optional": true,
+					"signatureHashes": [
+						"dfee02e6a8e6139862db4bba897bf7d1143fb16d6a7e067a101bd7afea1b0a05"
+					]
+				}
+			],
+			"name": "RealtimeKitAudioConfig",
+			"signatureHashes": [
+				"3b1c343533dde5c3b3eef749ae38443ee58f750183217a5d16375278251c00a9"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "channel",
 					"signatureHashes": [
 						"b34ebcedcd6b70bad0d22ffddf5aa3283f0f0e3b2f4d2db329946b1b34ab3042"
 					]
@@ -17125,6 +18100,30 @@
 					"kind": "property",
 					"name": "code",
 					"signatureHashes": [
+						"31c35aada7190ea6dde850210ea2ae8a93034f3f995e455e624fca2d832601be"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "message",
+					"optional": true,
+					"signatureHashes": [
+						"f88393e1f41508d1616cc4a8b49275a9d798bb67edd320b0520b618b4f1ab51f"
+					]
+				}
+			],
+			"name": "TracingSpanStatus",
+			"signatureHashes": [
+				"5fb2281cada15c1218a281063d76bbf96c773f7dbbb7ef98412b7a18d504c5b7"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "code",
+					"signatureHashes": [
 						"373e2f9256565a383c943b358673fb58d01500025a7d9699b81eca09b049d9e1"
 					]
 				},
@@ -17146,6 +18145,33 @@
 			"name": "ArtifactsError",
 			"signatureHashes": [
 				"0533765215b207f781ee8e109ae85d5c5cfca0bde39f350c9ddc4a15b95daab4"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "code",
+					"signatureHashes": [
+						"aa70d355f430fd8108ef33a37c2f5e1251ac034c7b2faac122b17ee5a8ce8c87"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "message",
+					"optional": true,
+					"signatureHashes": [
+						"2b9cfedc3a80f43efee80cb1a9655b49fca47f1b61a37d3639fee5f184b327e0"
+					]
+				}
+			],
+			"name": "SpanStatus",
+			"namespacePath": [
+				"TailStream"
+			],
+			"signatureHashes": [
+				"421a986723bd34de751f291599696797aed467a9488b32d817b704a5c73869f0"
 			]
 		},
 		{
@@ -17316,6 +18342,55 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "codec",
+					"optional": true,
+					"signatureHashes": [
+						"604a5aaecf56862f10bee12cb23f24a8164a8eaa9fd932bc3ac78933f601a600"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "export_file",
+					"optional": true,
+					"signatureHashes": [
+						"dfee02e6a8e6139862db4bba897bf7d1143fb16d6a7e067a101bd7afea1b0a05"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "height",
+					"optional": true,
+					"signatureHashes": [
+						"b36de098f52b1890820fbccd01cb2d22d8a465b2d7609c54576fecab78f9ea82"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "watermark",
+					"optional": true,
+					"signatureHashes": [
+						"7e17ace39b6c0becf6e18074625ed5ed9401d6f7dc3606b54efa6295da594480"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "width",
+					"optional": true,
+					"signatureHashes": [
+						"9496ce6726afe96ae0ca7f9a6592f2937ef9897ffed6437ecc435fdafd0d09e6"
+					]
+				}
+			],
+			"name": "RealtimeKitVideoConfig",
+			"signatureHashes": [
+				"9f89e6526d61d1d6ba2495bab19a98e6f3eed492a57efe74a04429631256f2d0"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
 					"name": "cols",
 					"optional": true,
 					"signatureHashes": [
@@ -17334,6 +18409,62 @@
 			"name": "ContainerExecPtyOptions",
 			"signatureHashes": [
 				"8f5107ee360a05d73061260cfbbbf54e87724b0158773be2f715fa3722fd8eec"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "commands",
+					"optional": true,
+					"signatureHashes": [
+						"80708761ca49d44d4f746172e629237b89568699c4589fd4e5a1d54e834c421c"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "dependencies",
+					"optional": true,
+					"signatureHashes": [
+						"fbc29ecd07471523d83ce3f094ca81b4afbad7f3a8c337f36ec400835847dc98"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "domain",
+					"signatureHashes": [
+						"2b531215e03c0393a6162b2209eac53b99f0dcf02b94d90250187e2405dc64a2"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "events",
+					"optional": true,
+					"signatureHashes": [
+						"b0448dee64c1d260fdf5813f1b2860b48a750d8a2f13788e8decfe5ff4586016"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "experimental",
+					"optional": true,
+					"signatureHashes": [
+						"b331230e348313bfb8fcb60b8bafa4bbf0f7841b0eb924b5a35891ff3c0ca82d"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "types",
+					"optional": true,
+					"signatureHashes": [
+						"3d1647b814b6b2723134a76a333bd86f6ffab8adf81ed0ccba5a0e92ad8d94ca"
+					]
+				}
+			],
+			"name": "BrowserRunDevToolsProtocolDomain",
+			"signatureHashes": [
+				"d093fba9d1892c883c3aa6c06329884e79e6146ed52317ada7d1e9fd3b0dc6a5"
 			]
 		},
 		{
@@ -17685,6 +18816,54 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "context",
+					"optional": true,
+					"signatureHashes": [
+						"2786c8f8d862c3ac43c420b1e91bb30665618033014f9d971c22640b35a9e637"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "dataLength",
+					"optional": true,
+					"signatureHashes": [
+						"c0b6e1015ec6bb250657a2a64dda1d1e7ef3981fda87b0abf290b14aba92b92f"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "hash",
+					"optional": true,
+					"signatureHashes": [
+						"1f0ebf8b181d914efba36c03fc08bdcc4339043df6de99443b99bd9a324207be"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "name",
+					"signatureHashes": [
+						"5926229d7a2fefdf6466fc8cbdb96eff8012f3f2d476a42931bf72d0634edd54"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "saltLength",
+					"optional": true,
+					"signatureHashes": [
+						"cd7eafd05dac8cc6534e62e688520f45cf907e8d56a96b80c1137e75fef6f74c"
+					]
+				}
+			],
+			"name": "SubtleCryptoSignAlgorithm",
+			"signatureHashes": [
+				"9312b29671680bb3a33a16432e32c959c9857ef97ac5828d8ad24100eef9d057"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
 					"name": "contexts",
 					"signatureHashes": [
 						"53b0068a8e4803f9fec5ea639b2f7222461d41d20bdb83691245ebc8d8a59605"
@@ -18002,7 +19181,7 @@
 					"kind": "property",
 					"name": "event",
 					"signatureHashes": [
-						"24e6eea8b9ac47bcea8e76c906ceae2ed7d9b528531c9c955004babcdab5c31f"
+						"c134c4762635d71e61473c263a8e5f214b25122cfc0391e7f0cdb8705bb192d8"
 					]
 				},
 				{
@@ -18096,7 +19275,7 @@
 			],
 			"name": "TraceItem",
 			"signatureHashes": [
-				"b2274b4f9cc082373df369993b359fbf0cff079f635df0b4110ef9cddc5d2142"
+				"576031f4a6d66643af652009946114a0697b40d1351a9fc6d5f07f77e680be23"
 			]
 		},
 		{
@@ -18160,6 +19339,89 @@
 			"name": "TraceMetrics",
 			"signatureHashes": [
 				"0cf7c4655379ddd67f7fd4688166e985cacc8a948652e4d553f91cc03029c3c9"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "created_at",
+					"signatureHashes": [
+						"de9627de982b95c4561bd88831bca640c608cb8441f5e0a4ea3426c0f6ecd7ec"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "custom_participant_id",
+					"signatureHashes": [
+						"bae7984b0f06172c685fe42a129ef4d764ab984e5af3e2dfac872071263d258f"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "expires_on",
+					"optional": true,
+					"signatureHashes": [
+						"429b5d280fb831922d13d7ff7d9b040ce34fddf8a90a4d90db45749924737836"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "id",
+					"signatureHashes": [
+						"3046801a00cfd5fd022260ff28080d070925c573443a89e554609181304f1a48"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "name",
+					"optional": true,
+					"signatureHashes": [
+						"acf55dc1041f2ca5172540020fbfe089fd20c7687167a663826f447132508caf"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "not_before",
+					"optional": true,
+					"signatureHashes": [
+						"1699e6cb9c96d00b8950dc3ee62d0ccf0b235d448540070fa717ef5dc7db5da3"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "picture",
+					"optional": true,
+					"signatureHashes": [
+						"4e068fac92aa01f8d7003e1ca398ef30f3be676ac6903c2c7208109f982d48d5"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "preset_name",
+					"signatureHashes": [
+						"609fd9dafbacef3d272d7c785a43e749ec47f47c543fa6af3628aa0e8ef1724d"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "token",
+					"signatureHashes": [
+						"6825d76ae936c4fa9acf7ae4af0817486355ed79bd684d92a002e87ff20277f1"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "updated_at",
+					"signatureHashes": [
+						"c7f91c7766a4af71a67ab73c5830628dff9658f6e1bda42a5e68f124b9edbd92"
+					]
+				}
+			],
+			"name": "RealtimeKitParticipant",
+			"signatureHashes": [
+				"937d4423843bb3082961f2ca3641b4a0d594751731ad1938083746aeceb86e52"
 			]
 		},
 		{
@@ -18871,6 +20133,53 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "custom_participant_id",
+					"signatureHashes": [
+						"bae7984b0f06172c685fe42a129ef4d764ab984e5af3e2dfac872071263d258f"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "name",
+					"optional": true,
+					"signatureHashes": [
+						"acf55dc1041f2ca5172540020fbfe089fd20c7687167a663826f447132508caf"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "picture",
+					"optional": true,
+					"signatureHashes": [
+						"4e068fac92aa01f8d7003e1ca398ef30f3be676ac6903c2c7208109f982d48d5"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "preset_name",
+					"signatureHashes": [
+						"609fd9dafbacef3d272d7c785a43e749ec47f47c543fa6af3628aa0e8ef1724d"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "token",
+					"optional": true,
+					"signatureHashes": [
+						"fc47248f92ecf532c299ae1049962fca0598d5bb8b5f9cf07c644f8e1d815a18"
+					]
+				}
+			],
+			"name": "RealtimeKitAddParticipantOptions",
+			"signatureHashes": [
+				"8256dcab2bdec8600ca093c81060087f3c6c00d5614610e04f73c7f2f0d1d4cc"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
 					"name": "customMetadata",
 					"optional": true,
 					"signatureHashes": [
@@ -19188,39 +20497,29 @@
 			"members": [
 				{
 					"kind": "property",
-					"name": "dataLength",
-					"optional": true,
+					"name": "data",
 					"signatureHashes": [
-						"c0b6e1015ec6bb250657a2a64dda1d1e7ef3981fda87b0abf290b14aba92b92f"
+						"691b6f843be328edb2c120a684154bdb5574662c24c1464d62008caa8ab15593"
 					]
 				},
 				{
 					"kind": "property",
-					"name": "hash",
-					"optional": true,
+					"name": "rows",
 					"signatureHashes": [
-						"1f0ebf8b181d914efba36c03fc08bdcc4339043df6de99443b99bd9a324207be"
+						"16538e017248327b20adc7f295c8897a61640853eb0ab322e8bf9043db6fa6b8"
 					]
 				},
 				{
 					"kind": "property",
-					"name": "name",
+					"name": "statistics",
 					"signatureHashes": [
-						"5926229d7a2fefdf6466fc8cbdb96eff8012f3f2d476a42931bf72d0634edd54"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "saltLength",
-					"optional": true,
-					"signatureHashes": [
-						"cd7eafd05dac8cc6534e62e688520f45cf907e8d56a96b80c1137e75fef6f74c"
+						"0ad96ab7deb51c8e274fb2011cadc8d6c4019cc90261bb11b0186201e9c3484f"
 					]
 				}
 			],
-			"name": "SubtleCryptoSignAlgorithm",
+			"name": "AnalyticsSQLResult",
 			"signatureHashes": [
-				"5adae2d990936f3ba33519e03a1686d3f7107460da871561de43a50590e7b60f"
+				"39c1ef38f0859caf2a886e032d20c59ad1d4646e0ae525e9010c8a66b8b0c588"
 			]
 		},
 		{
@@ -19291,18 +20590,11 @@
 					"signatureHashes": [
 						"6825d76ae936c4fa9acf7ae4af0817486355ed79bd684d92a002e87ff20277f1"
 					]
-				},
-				{
-					"kind": "property",
-					"name": "tokenExpiresAt",
-					"signatureHashes": [
-						"064f0853373030e47e36710299bae0f968300ef6e0745323d1aa009ab1f9e248"
-					]
 				}
 			],
 			"name": "ArtifactsCreateRepoResult",
 			"signatureHashes": [
-				"70fddb105f16dc9b4fd731cbc1ab765e37cc1a2817e10cb8b35fd08615a6bc25"
+				"3bea1655b223d99447fcb214d7845eefa85f30f336373ada7187ed51de55a04a"
 			]
 		},
 		{
@@ -19337,6 +20629,30 @@
 			"name": "QueueSendBatchOptions",
 			"signatureHashes": [
 				"8449108970d50529eaf353bbf605e1d78c29ca7cca3e5e5587fff24d0d873151"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "delta",
+					"optional": true,
+					"signatureHashes": [
+						"8fda1e87a809c326111099363e03088b1d33d6e8b44e42b81a937298b7755d7a"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "key",
+					"signatureHashes": [
+						"615a773055dcf38e46e216f9ca4e3372a75a24189758389a6018cb06298a3cf2"
+					]
+				}
+			],
+			"name": "RateLimitOptions",
+			"signatureHashes": [
+				"a836887ceefac0b336d0bc5d052a190fe4084ad89d6b5ae29da9c580d19b11be"
 			]
 		},
 		{
@@ -19533,6 +20849,55 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "domains",
+					"signatureHashes": [
+						"05d94334074f50dbc3c86f1756f95eab00f4aa0d6a9cc9bf2958fa503386a8ae"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "version",
+					"optional": true,
+					"signatureHashes": [
+						"080ed5668dd4647237835ba0b3d990ca6666505c4ff44229355d728d35539905"
+					]
+				}
+			],
+			"name": "BrowserRunDevToolsProtocol",
+			"signatureHashes": [
+				"8824338df853068ed16bdafb33d107aa203a72615e147cfc4a8cc293fde049f2"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "duration",
+					"optional": true,
+					"signatureHashes": [
+						"44a19a6aa3dd54a1ef6cb794c9aaf34fc423d36be9b77fee937f8d6d450d637c"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "text",
+					"optional": true,
+					"signatureHashes": [
+						"faae68ba14592dcb30cc98573075dc3b4fd597984514042262ffb02c8c2d9e24"
+					]
+				}
+			],
+			"name": "Ai_Cf_Nvidia_Nemotron_Speech_Streaming_En_0_6B_Output",
+			"signatureHashes": [
+				"96eb64838186af65f0f0d6c642150e1a80d809093ba87a256fbaab00ffb90ac6"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
 					"name": "eager_eot_threshold",
 					"optional": true,
 					"signatureHashes": [
@@ -19661,6 +21026,22 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "enabled",
+					"signatureHashes": [
+						"d3323d0e066a4af1771203a583d17a68ef059a1c1da8f24cd1265cae06c0aa39"
+					]
+				}
+			],
+			"name": "RealtimeKitBucketConfig",
+			"signatureHashes": [
+				"6614ba7cafcb52022b9fde30edbf263b74b05de305b93e4ef47f4a2eb69855ce"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
 					"name": "end",
 					"optional": true,
 					"signatureHashes": [
@@ -19711,6 +21092,64 @@
 			"name": "SyncKvListOptions",
 			"signatureHashes": [
 				"c33e2272c36ea7233863988a835c453976cb389f559bc8c68871e1789345d1a8"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "endings",
+					"optional": true,
+					"signatureHashes": [
+						"2f6d78ae6a4cc4e8a188bc886de09f5d488cf98469ed58fe9336c2fcfd360f1c"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "lastModified",
+					"optional": true,
+					"signatureHashes": [
+						"0e834bcfc920db386f726453ca2fe9a24b575486fa1426afacbf2f2290e8bc33"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "type",
+					"optional": true,
+					"signatureHashes": [
+						"1ca810934ff56d7516d860218543bdce5e832b33dc7c416b2273fb43ea451b37"
+					]
+				}
+			],
+			"name": "FileOptions",
+			"signatureHashes": [
+				"abeb5ceda4e8b8159a5228c5afbcc5afd9989f9cefc771136b19df2cc58c05b3"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "endings",
+					"optional": true,
+					"signatureHashes": [
+						"2f6d78ae6a4cc4e8a188bc886de09f5d488cf98469ed58fe9336c2fcfd360f1c"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "type",
+					"optional": true,
+					"signatureHashes": [
+						"1ca810934ff56d7516d860218543bdce5e832b33dc7c416b2273fb43ea451b37"
+					]
+				}
+			],
+			"name": "BlobOptions",
+			"signatureHashes": [
+				"6ff1e4fd8a280e68eabb14df1aa13d0e4e5a6d3ca55033e0d70df90f61ba3a2d"
 			]
 		},
 		{
@@ -20089,6 +21528,31 @@
 			"name": "KVNamespaceListKey",
 			"signatureHashes": [
 				"748f1b60579445a3047ee6d457b4ca8f22cab47035b46928f96f18aa38e6d28d"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "expires_on",
+					"optional": true,
+					"signatureHashes": [
+						"429b5d280fb831922d13d7ff7d9b040ce34fddf8a90a4d90db45749924737836"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "not_before",
+					"optional": true,
+					"signatureHashes": [
+						"1699e6cb9c96d00b8950dc3ee62d0ccf0b235d448540070fa717ef5dc7db5da3"
+					]
+				}
+			],
+			"name": "RealtimeKitParticipantTokenValidity",
+			"signatureHashes": [
+				"8175a91ad73bb39f835dea4803fc98d7f5c195242e403e1813185a3300599f48"
 			]
 		},
 		{
@@ -23079,6 +24543,13 @@
 				},
 				{
 					"kind": "property",
+					"name": "raw",
+					"signatureHashes": [
+						"86878a2624bc1ad4966ff14a0c7414509b29c0b0f348c0d46299af90db68cd81"
+					]
+				},
+				{
+					"kind": "property",
 					"name": "to",
 					"signatureHashes": [
 						"3bbd82aac0126ca9fcb4ac5d08bbed29932060e3116c7f43a3450abca4dc429c"
@@ -23087,7 +24558,7 @@
 			],
 			"name": "EmailMessage",
 			"signatureHashes": [
-				"deb94ebbcbf777260cfe57d7c23db52dd1a3030a5965991b54a71b6dc43b829e"
+				"07f5859724396110c8871a1e65a986e60720b17449da260fc9ac948bf818a809"
 			]
 		},
 		{
@@ -23113,7 +24584,7 @@
 					"kind": "property",
 					"name": "groups",
 					"signatureHashes": [
-						"a07c6e86c88eae8698580adf66bec76d88e8d8ce4a831ab50b3cdb0f50051a38"
+						"b4972f4173b0ddca3bc571b7074530e36977610c40c898ab55cb193303357aee"
 					]
 				},
 				{
@@ -23126,7 +24597,7 @@
 			],
 			"name": "URLPatternComponentResult",
 			"signatureHashes": [
-				"89ceab8aecbf5eae724a3dceb05b6dd3c3f31e671b1690dc969ded56fde2a3a0"
+				"497b51a7609c3392be6fb9c577a76d4cc15456d4a123150f17fa679e1fb39c2d"
 			]
 		},
 		{
@@ -23414,6 +24885,43 @@
 					"kind": "property",
 					"name": "hash",
 					"signatureHashes": [
+						"1711a6716940ea1c4c99e1ec5bb5a9c45e6de6d05fd50d1160fcc91b37b97a2a"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "mode",
+					"signatureHashes": [
+						"0b8314ce517dd528bcbaf28cf718d0fa726777b99eafcd498cc49ec67294ad35"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "name",
+					"signatureHashes": [
+						"5926229d7a2fefdf6466fc8cbdb96eff8012f3f2d476a42931bf72d0634edd54"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "type",
+					"signatureHashes": [
+						"524439eb3f06ee148bcb4655f809638c476915ad84a5fef6b362df618c3f85cb"
+					]
+				}
+			],
+			"name": "ArtifactsTreeEntry",
+			"signatureHashes": [
+				"440384c54dd0a1507a48761ed1f09bbd15d42cfc0833af714a1091683a137ed4"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "hash",
+					"signatureHashes": [
 						"1e4bd3a6ffb9e6c5d89831009240e4ba8f5b542a4b54598db0f1e9971d621b79"
 					]
 				},
@@ -23622,6 +25130,42 @@
 			"name": "ContentOptions",
 			"signatureHashes": [
 				"052137ca4e732a7341a98d45b80dd091ec47832bd8461cf7f03c81eb8f4084b7"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "id",
+					"optional": true,
+					"signatureHashes": [
+						"3a148697ec1a197efc2cd59f2fca1f1de330be97cd18155f0d064733c8073cc4"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "message",
+					"optional": true,
+					"signatureHashes": [
+						"2b9cfedc3a80f43efee80cb1a9655b49fca47f1b61a37d3639fee5f184b327e0"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "tag",
+					"optional": true,
+					"signatureHashes": [
+						"2d4fc3c34d448469aced4c16c394bdd168d664103466304ffe0359612616ae0b"
+					]
+				}
+			],
+			"name": "ScriptVersion",
+			"namespacePath": [
+				"TailStream"
+			],
+			"signatureHashes": [
+				"d1440781b200535095259e2e160a92aa4be7a164173b48bdf83a8cadfe086e3d"
 			]
 		},
 		{
@@ -23902,41 +25446,6 @@
 				},
 				{
 					"kind": "property",
-					"name": "message",
-					"optional": true,
-					"signatureHashes": [
-						"2b9cfedc3a80f43efee80cb1a9655b49fca47f1b61a37d3639fee5f184b327e0"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "tag",
-					"optional": true,
-					"signatureHashes": [
-						"2d4fc3c34d448469aced4c16c394bdd168d664103466304ffe0359612616ae0b"
-					]
-				}
-			],
-			"name": "ScriptVersion",
-			"namespacePath": [
-				"TailStream"
-			],
-			"signatureHashes": [
-				"c7befe8d4eaf8be71ab6f7af1a4756e8792eac20a22edad39d785c017f904edc"
-			]
-		},
-		{
-			"kind": "interface",
-			"members": [
-				{
-					"kind": "property",
-					"name": "id",
-					"signatureHashes": [
-						"42858c104d95ad943e3b088bc0da96d86ba9a8580ea905d943817fcd9b8cb5be"
-					]
-				},
-				{
-					"kind": "property",
 					"name": "name",
 					"signatureHashes": [
 						"c2a12001c9d2b754abb565686758f5bd5be0ba3f82f7fa76fd94aa64dc0bd205"
@@ -24192,6 +25701,32 @@
 			],
 			"signatureHashes": [
 				"7741df6aeb765ffedc701b3f3922ff11e36206d9cbb1bf75d0ec41748d73a8ac"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "info",
+					"signatureHashes": [
+						"a2bed80861ddd3d442100c6fa35a54e8c307fb50d85f77e15d1947c638fb7652"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "type",
+					"signatureHashes": [
+						"1fc71bff739595c1797e43626a01f2679545ec7989050f21e60b8e7f26658f23"
+					]
+				}
+			],
+			"name": "SpanUpdate",
+			"namespacePath": [
+				"TailStream"
+			],
+			"signatureHashes": [
+				"8586f2407f5c443fd02de514d02f0fb102a97adab2737c4b2d8e1456255e6590"
 			]
 		},
 		{
@@ -24682,15 +26217,32 @@
 			"members": [
 				{
 					"kind": "property",
-					"name": "key",
+					"name": "keywords",
+					"optional": true,
 					"signatureHashes": [
-						"615a773055dcf38e46e216f9ca4e3372a75a24189758389a6018cb06298a3cf2"
+						"8265a9afccf8d3b7e9cb3f586d38b5c1d96eb47d2d49858f2337945df7f2b7dc"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "language",
+					"optional": true,
+					"signatureHashes": [
+						"9f4361a802543131d7b2e8f7d337fe28cd72d90316c69cef43ae3dd7b6fc681b"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "profanity_filter",
+					"optional": true,
+					"signatureHashes": [
+						"840d7ba655ad9c44cb1b04be3614dfd63f2d9bac45f4c26f76b6e03cab1230a0"
 					]
 				}
 			],
-			"name": "RateLimitOptions",
+			"name": "RealtimeKitTranscriptionConfig",
 			"signatureHashes": [
-				"ab8f3e7f9b6a7b95ef9a408385963ca45562ae8703c6a98e1a1cdcd5aa0dafa0"
+				"bd09c57f4a3b44e98ae7cc6f5388c10ea4fadf9a343e28c435fa9ed99ebad470"
 			]
 		},
 		{
@@ -24790,31 +26342,6 @@
 			"members": [
 				{
 					"kind": "property",
-					"name": "lastModified",
-					"optional": true,
-					"signatureHashes": [
-						"0e834bcfc920db386f726453ca2fe9a24b575486fa1426afacbf2f2290e8bc33"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "type",
-					"optional": true,
-					"signatureHashes": [
-						"1ca810934ff56d7516d860218543bdce5e832b33dc7c416b2273fb43ea451b37"
-					]
-				}
-			],
-			"name": "FileOptions",
-			"signatureHashes": [
-				"3abee762bf7b60e89a8df98b063c0f5514dbf64d95f9cd003b24c08273fffb79"
-			]
-		},
-		{
-			"kind": "interface",
-			"members": [
-				{
-					"kind": "property",
 					"name": "length",
 					"signatureHashes": [
 						"1da554724042999e578d54647bacb246d8b980ece387f2170936a7c72a320b72"
@@ -24888,6 +26415,32 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "links",
+					"signatureHashes": [
+						"30997e9c0899d2fb0c5877493e39819ba115e473638dc982759a284f6752ef82"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "type",
+					"signatureHashes": [
+						"a0da0f87cfaa31a3416b60f28e7b75f50676a453a35f34c7373afccded9f23b7"
+					]
+				}
+			],
+			"name": "SpanLinks",
+			"namespacePath": [
+				"TailStream"
+			],
+			"signatureHashes": [
+				"bede612b709e6a7060cde61dbc87e3b255222609d2dd73fba4a362d40b1845cc"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
 					"name": "localAddress",
 					"optional": true,
 					"signatureHashes": [
@@ -24921,6 +26474,14 @@
 				},
 				{
 					"kind": "property",
+					"name": "retry",
+					"optional": true,
+					"signatureHashes": [
+						"008450791b29279683ac7c60c5707b0c48ffbbfdf1c9aa29439bc8358dd636d3"
+					]
+				},
+				{
+					"kind": "property",
 					"name": "routingMode",
 					"optional": true,
 					"signatureHashes": [
@@ -24930,7 +26491,7 @@
 			],
 			"name": "DurableObjectNamespaceGetDurableObjectOptions",
 			"signatureHashes": [
-				"456f64656c30ad596a0dae4e8d2e453c4dbdcf8a09274580a9c4b500878d4ad4"
+				"c51679681a62d9920e1a533891336d57f0ad8d1e1e57be5862a564511dd6d296"
 			]
 		},
 		{
@@ -25041,6 +26602,31 @@
 			"name": "Ai_Cf_Meta_Llama_Guard_3_8B_Input",
 			"signatureHashes": [
 				"2abed10cd8a653f81d3aabe1e3ffcab0cd868aa3c3a8b8240e2ce10121fa4d69"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "maxRetries",
+					"optional": true,
+					"signatureHashes": [
+						"55018a04b5e2756d4e0cb260bc6135179ea5c33c29477863007394602436c5cc"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "timeoutMs",
+					"optional": true,
+					"signatureHashes": [
+						"91110f3ceb7a800721943ba5ccd41512073ea291be202445e4666696dc2a6594"
+					]
+				}
+			],
+			"name": "DurableObjectRetryOptions",
+			"signatureHashes": [
+				"3de5cdac0e431116115ada2e53e2f3ecbaa0814db442961cb3e1aa0b01dc81a2"
 			]
 		},
 		{
@@ -25784,7 +27370,7 @@
 					"kind": "property",
 					"name": "value",
 					"signatureHashes": [
-						"8d4ce9661f3d9b52fac8be9a293f84cac906894ca9fc7296823e4c1d4ec9bac6"
+						"a4896f32eef1eae1fc91ad2dcf7c34517a6f4fc1e9115e4daf56914ab931fafa"
 					]
 				}
 			],
@@ -25793,7 +27379,7 @@
 				"TailStream"
 			],
 			"signatureHashes": [
-				"dd95f8a342f2a15bf25d1ed9418c166a5b48d4e968f048d1fc67e7d40b48c1c4"
+				"4d2015141269fe5b1fb40caa1b859cb6dd8d8183201b0f3fb26b47200cda85b4"
 			]
 		},
 		{
@@ -25853,6 +27439,30 @@
 			],
 			"signatureHashes": [
 				"1245ebebf35d52d319fd8b5177a7fcd3959749ea5df7adc0c9035cf8741f21d8"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "params",
+					"optional": true,
+					"signatureHashes": [
+						"8fb8ec74780a1662c95c8608be65ef9082f459dfbf9487a6e1c87b31bf19186e"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "query",
+					"signatureHashes": [
+						"57ff641f205e84c1ec412903704164b1b8854d86aabd9f1a5c4680a4f7aa9ffc"
+					]
+				}
+			],
+			"name": "AnalyticsSQLQuery",
+			"signatureHashes": [
+				"4080a2475cb8303e38073ad17519216ce8c9e999bc18140b13d7b3e2de9e47cd"
 			]
 		},
 		{
@@ -26070,6 +27680,48 @@
 			"name": "ReadableWritablePair",
 			"signatureHashes": [
 				"69879a89f7550bda3b8326b2b004d81d322760a984ed05cfcb7fd37bccd86546"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "reason",
+					"signatureHashes": [
+						"6bfb5b443e89f6a17a1e4ffee08318f6abc26a6048f7e09760f2802b0ff63113"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "type",
+					"signatureHashes": [
+						"5f9a23254803a6f89e4835cd69ba00dc9308ef74fb036fc1d163a116a4faaf6c"
+					]
+				}
+			],
+			"name": "OnHibernateEventInfo",
+			"namespacePath": [
+				"TailStream"
+			],
+			"signatureHashes": [
+				"51e63f876f8c1d7c35a23b40a68fc1e521214dc88a151301c6a68b8553f723d4"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "reason",
+					"signatureHashes": [
+						"6bfb5b443e89f6a17a1e4ffee08318f6abc26a6048f7e09760f2802b0ff63113"
+					]
+				}
+			],
+			"name": "TraceItemOnHibernateEventInfo",
+			"signatureHashes": [
+				"b3ecfbe652cd46df00f10e8a779a06d9f6c2cd54f55ea365280305a729f490ec"
 			]
 		},
 		{
@@ -26461,6 +28113,23 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "rtmp_url",
+					"optional": true,
+					"signatureHashes": [
+						"f951cf904ddf3e9495204bf37accdaaea46a52dd4bbaf565d9d50ed1104ee276"
+					]
+				}
+			],
+			"name": "RealtimeKitLivestreamingConfig",
+			"signatureHashes": [
+				"d078f0a39fb86af7310a2300fb4ee039d232c03dc15f39ffba99cc57accc4f05"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
 					"name": "scheduledTime",
 					"signatureHashes": [
 						"483158182763a784d36c2804d9e777ef743707f381dd1c290b96d473e2c84bcc"
@@ -26653,6 +28322,36 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "spanId",
+					"signatureHashes": [
+						"ba0573f4e73f5a319cd944faa38d8ecee99b24294c656b3d1fa411a9c7a57900"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "traceFlags",
+					"signatureHashes": [
+						"84b240f44ddaebe184f4c8919052e6f0aa0d6f2ebc9093e3358729b75e00da43"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "traceId",
+					"signatureHashes": [
+						"e4b8055b788e319c3a75e801ce8c4df9f462a259fb3ce804d873352bccc8b476"
+					]
+				}
+			],
+			"name": "TracingSpanContext",
+			"signatureHashes": [
+				"f8ef79f5205c7441da542ed54869abdd314f703d8a3c2a4fa48191e86144ff36"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
 					"name": "ssecKey",
 					"optional": true,
 					"signatureHashes": [
@@ -26712,6 +28411,23 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "storage_config",
+					"optional": true,
+					"signatureHashes": [
+						"8a5907838c2e39cc95a900c5fa0e557e1f83801f7dba186d86318a0682a51b0d"
+					]
+				}
+			],
+			"name": "RealtimeKitRecordingConfigResponse",
+			"signatureHashes": [
+				"91b7a16484c39c59cfadda3f224a18973274b9590d36a46784e9f20e5ffa4933"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
 					"name": "stream",
 					"signatureHashes": [
 						"d88978bde4f62b1ad3a32cccd759cac4391bfe7d4748efa893bcda225b388fc2"
@@ -26737,6 +28453,64 @@
 			"name": "RateLimitOutcome",
 			"signatureHashes": [
 				"d10b3cf049f1c59136eafa88c428be5a2182da55d2fa7a1c31df4eb633645618"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "summarization",
+					"optional": true,
+					"signatureHashes": [
+						"c30fb197b8a4b0c0fd3c376042f12d0ca3be2f641efab3d1b2d0bbf8ed664425"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "transcription",
+					"optional": true,
+					"signatureHashes": [
+						"b6cec12593d50961d0fc8408132ba28d1a375302a70c4403a08307b715ce5006"
+					]
+				}
+			],
+			"name": "RealtimeKitAIConfig",
+			"signatureHashes": [
+				"63a9054cd9519e9fdc6c38636be938752f8f214cc8a9e5bc5d41bba1990545f7"
+			]
+		},
+		{
+			"kind": "interface",
+			"members": [
+				{
+					"kind": "property",
+					"name": "summary_type",
+					"optional": true,
+					"signatureHashes": [
+						"c65057c04fdd1d47989a216ad9abd82c6b1b024f6cf5284844682dc375fdd842"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "text_format",
+					"optional": true,
+					"signatureHashes": [
+						"ef4fbdb0f77f2cb812904a3a1101dcecbd1edd009c93aaa1324dc9caa0e58a67"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "word_limit",
+					"optional": true,
+					"signatureHashes": [
+						"5f5f4b7ccab67510749f7b1022dcf457a36335ad91edf80d342257e63731d6e3"
+					]
+				}
+			],
+			"name": "RealtimeKitSummarizationConfig",
+			"signatureHashes": [
+				"1db89084f94bc93d0465f18f81e54498a5b6cbd400dec6aef468593901296627"
 			]
 		},
 		{
@@ -27060,23 +28834,6 @@
 				{
 					"kind": "property",
 					"name": "type",
-					"optional": true,
-					"signatureHashes": [
-						"1ca810934ff56d7516d860218543bdce5e832b33dc7c416b2273fb43ea451b37"
-					]
-				}
-			],
-			"name": "BlobOptions",
-			"signatureHashes": [
-				"147dd07c3dfe88f9f5079bd23ecbc137026b1fdd8ffd123d556bd6695c858fc6"
-			]
-		},
-		{
-			"kind": "interface",
-			"members": [
-				{
-					"kind": "property",
-					"name": "type",
 					"signatureHashes": [
 						"95cba9da9c3bf6a6bc51943dde817d80d12db05432e88a4f235b544937233666"
 					]
@@ -27325,6 +29082,13 @@
 		},
 		{
 			"kind": "interface",
+			"name": "SqlStorageCursor",
+			"signatureHashes": [
+				"4608026e831f34332c4cda17ba498c0cb4832b755b00d88a33d7f5c9d39666eb"
+			]
+		},
+		{
+			"kind": "interface",
 			"name": "TestController",
 			"signatureHashes": [
 				"a2ec073576727792d7a2a077382d2caae2cc3e0310cd3b305d45a8cfe550e87f"
@@ -27379,21 +29143,21 @@
 			"kind": "namespace",
 			"name": "CloudflareWorkersModule",
 			"signatureHashes": [
-				"efd80f367e29a618e7457289f676963e1eab43e91d508fcacb2dc87a207ab373"
+				"1c96eb2bfad6a4337211f8ed756a4608482a1e4d46edcf301b739b2f88b57eab"
 			]
 		},
 		{
 			"kind": "namespace",
 			"name": "Rpc",
 			"signatureHashes": [
-				"15c10d4458e8890b2c608ecb12a2919733d2b0d831e1a32ca5240dcb27437e94"
+				"e585fb63ee3c5ff475e1c704ba87c712c914848ccd51ac2faf3265a6d061f2f7"
 			]
 		},
 		{
 			"kind": "namespace",
 			"name": "TailStream",
 			"signatureHashes": [
-				"6c7dd430ec23fe53f06d27f5146bdba9dc03baea0ffa1f5268850836e150134b"
+				"da5b61c8b1af3e5b8721c24b54af9805494d5165fe46f0ab77a4e49090a18f87"
 			]
 		},
 		{
@@ -28306,6 +30070,64 @@
 			"kind": "type-alias",
 			"members": [
 				{
+					"kind": "method",
+					"name": "activateTarget",
+					"signatureHashes": [
+						"8e3bb6362efa0f3750029fa8edda74c68eab4cad666a2fed18ff6260f06b589b"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "closeTarget",
+					"signatureHashes": [
+						"bceee804e0ab5b9fd1f2bd198458a0d5046e41a8662d20802c783c5b868fcbb1"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "getProtocol",
+					"signatureHashes": [
+						"ff1078d65ab0586307d23e4570c26648f7429c63a85180e362d3162ef5da260f"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "getTarget",
+					"signatureHashes": [
+						"bedab87f5344e5afc30f109f9f36d3d59cff1721ad8619a3af3c822addc8648b"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "getVersion",
+					"signatureHashes": [
+						"bb8322dc8b697bd451940c86c45db30d6e4e4edb714b813d9f0c265c424ebe56"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "listTargets",
+					"signatureHashes": [
+						"3de88052f5bcdda4f545511f5d57ae024b5fc79d483e9988a3a37ee919f21184"
+					]
+				},
+				{
+					"kind": "method",
+					"name": "newTarget",
+					"signatureHashes": [
+						"e89dfb4e43acd8c3f062d8364bf648407e512a0dd530e2ced66ec071689be4c3"
+					]
+				}
+			],
+			"name": "BrowserRunDevtools",
+			"signatureHashes": [
+				"d0254cdc3990ffb470918bc1f164e8d79a5a67e8d734985b3943d5a952eaa102"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
 					"kind": "property",
 					"name": "accepted_prediction_tokens",
 					"optional": true,
@@ -28341,6 +30163,63 @@
 			"name": "CompletionTokensDetails",
 			"signatureHashes": [
 				"fb5085c39563df7dc0a9980529c0664c3f6f480f741069c0ac6efe8392dbe98a"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
+					"name": "accessRules",
+					"optional": true,
+					"signatureHashes": [
+						"498728b22defe9be5a8d8f868c80e6f7bdddd83b948a211be4078500d96caf4a"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "downloadable",
+					"optional": true,
+					"signatureHashes": [
+						"e3b7745c7d69f6c88f7dc5e867b968c8f33faf70c88f5e2964dfa6182eee2433"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "expiresAt",
+					"optional": true,
+					"signatureHashes": [
+						"015993c7d2a471037dd4f3568b430f037c3b093cacab363a8a19490b844c0252"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "flags",
+					"optional": true,
+					"signatureHashes": [
+						"b4b87e5bdf11a7307372e5eef5f54029151dbba26787e69a3452fde40be21e2f"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "notBefore",
+					"optional": true,
+					"signatureHashes": [
+						"8c11b95a988f251f9e692fb945ffd63f1f46027e2142b1e288dd8d1183fe2cb7"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "signingKey",
+					"optional": true,
+					"signatureHashes": [
+						"6bc831f391722301bcb06720476e01c40b988caf4cc204736ccb1cc38bd2e1b1"
+					]
+				}
+			],
+			"name": "StreamSignedTokenOptions",
+			"signatureHashes": [
+				"df3cf72693b18ceacfc4cd4a6fb235a3090b309526be483e1e9331c1d5311df7"
 			]
 		},
 		{
@@ -28403,6 +30282,51 @@
 			"name": "AiSearchItemLog",
 			"signatureHashes": [
 				"33f27526825b4a4f2a9f150d7051c0d095d7b400c4a02cecd0de7410b06f20a0"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
+					"name": "activeSessions",
+					"signatureHashes": [
+						"96efb6e76f97523483c6e731bd0e4091f8af01a3150b8a25d0f22cb06c872a9d"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "allowedBrowserAcquisitions",
+					"signatureHashes": [
+						"714ed78ed6079350549887f81933dd21bf9c16b9675b94387304d5823b4f10a4"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "maxConcurrentSessions",
+					"signatureHashes": [
+						"491bb6ec98f4d10cf7ed34908bdf5780db3e09e3561412facc4e0b5abe9e0c04"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "timeUntilNextAllowedBrowserAcquisition",
+					"signatureHashes": [
+						"b8f731697c07b240091fc912c3b3606e58e18637ca9b3021a520509caa1eaecd"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "usedBrowserTimeSeconds",
+					"optional": true,
+					"signatureHashes": [
+						"696c39af358e514e44a1e85f2ad9a12ddbf0ddc8143872b70c0c55a65e809cc5"
+					]
+				}
+			],
+			"name": "BrowserRunLimits",
+			"signatureHashes": [
+				"2d2758027e52dfd918c1653d46b438934d43450b026920fdaf0cb8bcd202b88c"
 			]
 		},
 		{
@@ -28475,6 +30399,31 @@
 			"name": "ChatCompletionToolChoiceAllowedTools",
 			"signatureHashes": [
 				"596d19c9b8383b5ae76ccbb77f77644118ffcc0a3ac53cc3efba7179c16f208f"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
+					"name": "allowedDomains",
+					"optional": true,
+					"signatureHashes": [
+						"d64d768cfd38f2184a5473dc6c65902165b22128bbdfa8c8c4aa02fa7c44bbf3"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "allowedDomainSets",
+					"optional": true,
+					"signatureHashes": [
+						"d917580073ac84750f4318bd61739e328acec2f8af98d960e6d46d291bda4353"
+					]
+				}
+			],
+			"name": "BrowserRunAcquireGuardrails",
+			"signatureHashes": [
+				"45bda18141fe572ce13d8b54c96c2edca2a18a9f67caca6862534cd57e9a020e"
 			]
 		},
 		{
@@ -29000,10 +30949,34 @@
 				},
 				{
 					"kind": "property",
+					"name": "spanLinks",
+					"optional": true,
+					"signatureHashes": [
+						"90289347e3d06986726fadca4e6b910e380f01e3913820c79033d03f3cc26176"
+					]
+				},
+				{
+					"kind": "property",
 					"name": "spanOpen",
 					"optional": true,
 					"signatureHashes": [
 						"1e88ae83c175f13b4a192294f477e175972760d146e326028bcfbdd84776fd85"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "spanUpdate",
+					"optional": true,
+					"signatureHashes": [
+						"f15a3fd5c87a22bfb53d92cedb94eda7c3d9ec7325ab05b534f89ee8ca22b462"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "streamDiagEvent",
+					"optional": true,
+					"signatureHashes": [
+						"743adad5f5f5fd5130509168dad444fe9f1b3fdb5fb81dead00a7dfd5332eddd"
 					]
 				}
 			],
@@ -29012,7 +30985,7 @@
 				"TailStream"
 			],
 			"signatureHashes": [
-				"10f25081a4922ef530ec8368ef5b1df545f64021d8b223e87addbab097caae3c"
+				"4025847256de49360664aa67c07ffbb53114df5b3238de139515eefc5a0452cb"
 			]
 		},
 		{
@@ -29993,6 +31966,161 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "browser",
+					"optional": true,
+					"signatureHashes": [
+						"275ada1305bf1949d0ab3cb5c3f3c19c4b7e51d5be2b71fbb966507705123d0a"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "keepAlive",
+					"optional": true,
+					"signatureHashes": [
+						"55fc0b22364fab414a39913644c76af97a6a353cb8a8a99e6789c49222d51e71"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "lab",
+					"optional": true,
+					"signatureHashes": [
+						"c393265b78f56b0ccbf84a95236f3bc7bfbe2a69b4802998ece254c9893764fc"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "library",
+					"optional": true,
+					"signatureHashes": [
+						"dd0179bd5cb6802572a33acfaad0c08ed2ea6ff3eb2cfc3076e2bab5b4b94a6d"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "recording",
+					"optional": true,
+					"signatureHashes": [
+						"9e2851e865f7a72e6580405bd1d36fe56b5df9cefa7a1ee79ba36b8fd527b505"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "timeout",
+					"optional": true,
+					"signatureHashes": [
+						"ea93061fc7938293f4bc3c0c4eda24dc69a46a30c7565850171627cc6703bede"
+					]
+				}
+			],
+			"name": "BrowserRunScriptOptions",
+			"signatureHashes": [
+				"d67fcd4ffb66718114d3689bc27b478cf631e5b36ccca497c2a4f5f1f9022076"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
+					"name": "Browser",
+					"signatureHashes": [
+						"5974bc8adba652adaebb3564c16d841a707331aa68463f67662a430bb7c00b5d"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "Protocol-Version",
+					"signatureHashes": [
+						"52b72577905e85833203ed0c6103ae8d975660b3bfe1265741e19ffe121f034b"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "User-Agent",
+					"signatureHashes": [
+						"6dc35abc4c89f5e22c279fbecd39cfbc7183c46c4cb49de7e79bfbc18f985747"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "V8-Version",
+					"signatureHashes": [
+						"7dca9785d034c15d6401118ceefe9a06ef4d65688c4aeda823553e9047220fb3"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "WebKit-Version",
+					"signatureHashes": [
+						"af76692978aed5859fa691b8c6a56454d3ebe4894c2dee227097984d74d25d8e"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "webSocketDebuggerUrl",
+					"signatureHashes": [
+						"0a67d4c26561b6a3cae4d8e61247487976c27e4e71b6cfcceaae8196348e73ac"
+					]
+				}
+			],
+			"name": "BrowserRunDevToolsVersion",
+			"signatureHashes": [
+				"b4c97047530efcb0ff01c3c92459103e61ef31b59aa00b21a0af4897ac29c7a3"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
+					"name": "byokAlias",
+					"optional": true,
+					"signatureHashes": [
+						"17d668d3dfbcb8a9cf44940ccfd475e2ce3acc0d62a3db7782ba6679f29bc018"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "gatewayId",
+					"signatureHashes": [
+						"675360020e95f2b70bcb33e7216cc4c9adcd77dbc91e467eb75412a0c426358a"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "limit",
+					"optional": true,
+					"signatureHashes": [
+						"600c151f78ef5ed5b8e684589b2291a2b443ea237821aa1706c4a11014bd4bbc"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "provider",
+					"optional": true,
+					"signatureHashes": [
+						"b6bcc9f9eb5d292522a8b46d833a433d7e866d873fc1f91879cbe23b80351512"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "query",
+					"signatureHashes": [
+						"57ff641f205e84c1ec412903704164b1b8854d86aabd9f1a5c4680a4f7aa9ffc"
+					]
+				}
+			],
+			"name": "AiWebSearchRequest",
+			"signatureHashes": [
+				"ded2398210bdae37b408c1a8d04b90ed7ef20acbebaf8e621d4a6e1c62f8a92d"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
 					"name": "bytes",
 					"signatureHashes": [
 						"d679a10815c41d7a6539d409ca89209269678597d0803334f204a68e42f4e26a"
@@ -30760,6 +32888,102 @@
 			"name": "WebSocketEventMap",
 			"signatureHashes": [
 				"9d5b444ef16cd8225a9312364fd87d409f7dd52fc87721b44ac1ffab2e8a1e7e"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
+					"name": "closeReason",
+					"optional": true,
+					"signatureHashes": [
+						"4ce2bac9199391897d5a76d5d79cb164b9f97f4ca14e2d704d5d2bbccabb5aab"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "closeReasonText",
+					"optional": true,
+					"signatureHashes": [
+						"39959c1aa493a27c07f2d7f87bd9ecad155d2fa584012f5339d859d0b207ce4e"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "connectionEndTime",
+					"optional": true,
+					"signatureHashes": [
+						"bd78e8d572df1ddc784b9b37245fe3b5ec07f6021ecc92382295f2f27fd3a5ad"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "connectionId",
+					"optional": true,
+					"signatureHashes": [
+						"8c8a1771c64ccdc2af6a389a76078005c2aa9b02539882c431b61b94539f64f0"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "connectionStartTime",
+					"optional": true,
+					"signatureHashes": [
+						"22e5525fa0250a7a797cd45f64241e1be7cb236006d7ca7e8c422c41559a8d5d"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "devtoolsFrontendUrl",
+					"optional": true,
+					"signatureHashes": [
+						"8c54db49bbcd9905eb5e07f71971ca445faf5049994193b5d8b4d711e08142fd"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "endTime",
+					"optional": true,
+					"signatureHashes": [
+						"2905cf9a8e3d60eda0544fc3746dcffc7cb921f375d833e43f53f01cf3cf8113"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "lastUpdated",
+					"optional": true,
+					"signatureHashes": [
+						"fefe847d93956d732769ef1c00098f1a1144534663b970530ef56ab54fd89ee0"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "sessionId",
+					"signatureHashes": [
+						"95190ca9db431d79b683cbe5402bb01e692695f4ec5c1b9dd783fb2e25725435"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "startTime",
+					"optional": true,
+					"signatureHashes": [
+						"bbf9467e5f34217b1ee9122fcec408af6fddc7036eb693c11d5b1c8b30788e3c"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "webSocketDebuggerUrl",
+					"optional": true,
+					"signatureHashes": [
+						"3c0cfa2c1c1f8df946227884694a11143bd300e7fd3c8eeaf7673331a8610596"
+					]
+				}
+			],
+			"name": "BrowserRunSession",
+			"signatureHashes": [
+				"1c5eed9e048c7de5b9a708eb25ad6bb968d9335276da91f534189835fa9d0bb5"
 			]
 		},
 		{
@@ -32198,6 +34422,54 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "created",
+					"signatureHashes": [
+						"7777ea13c30bcfaaed3769b7f212cf495ba5c32bbc02c50e862d62db8c3ae23b"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "errors",
+					"signatureHashes": [
+						"8f804414d56030ab0b23e8e63b679cca6ec108d20cc2c55cbe183db94b360dfb"
+					]
+				}
+			],
+			"name": "WorkflowBatchCreateResult",
+			"signatureHashes": [
+				"c2b9f72720d468847b5ec64e39536555c88f9793d758b0ff86de70e1f1128d1a"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
+					"name": "cursor",
+					"optional": true,
+					"signatureHashes": [
+						"0adfd0dad6dd499dc96ec2aa42788dd439a54ae41a5b782774693df65bd8d82c"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "filter",
+					"optional": true,
+					"signatureHashes": [
+						"4e46005be66aaa37d2210ca42ba8e4138bb66644e8cb47f7943736440a11c9dc"
+					]
+				}
+			],
+			"name": "WorkflowInstanceSubscribeOptions",
+			"signatureHashes": [
+				"e1ce4826da4a00b8fec1e3aec2ece9a65ec25254d5f087b89f0f27c3372acb18"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
 					"name": "cursor",
 					"optional": true,
 					"signatureHashes": [
@@ -32623,6 +34895,68 @@
 			"name": "ResponseFunctionCallArgumentsDeltaEvent",
 			"signatureHashes": [
 				"865dc3252092e5d02fc7b3ce81a77079d74f6b1c2821fdb737693e78c39c7919"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
+					"name": "description",
+					"optional": true,
+					"signatureHashes": [
+						"2fa0ea2fabed279e9af69d9697d6285aa5ea0edb5eb3320ce346fabfb829ca56"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "devtoolsFrontendUrl",
+					"optional": true,
+					"signatureHashes": [
+						"8c54db49bbcd9905eb5e07f71971ca445faf5049994193b5d8b4d711e08142fd"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "id",
+					"signatureHashes": [
+						"3046801a00cfd5fd022260ff28080d070925c573443a89e554609181304f1a48"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "title",
+					"optional": true,
+					"signatureHashes": [
+						"3fa11fbc881320cff422530640ebc44543ec98979a4c6b55ceb444ac990e6681"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "type",
+					"signatureHashes": [
+						"c3501628b8632453e8b146f73a2acce22a15eb2c2ac80d6c07d44e3bb165411e"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "url",
+					"signatureHashes": [
+						"3148e5a00c86c7f9a81ebe1e4d0e301485cdf03ff2131664629ece547d85321b"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "webSocketDebuggerUrl",
+					"optional": true,
+					"signatureHashes": [
+						"3c0cfa2c1c1f8df946227884694a11143bd300e7fd3c8eeaf7673331a8610596"
+					]
+				}
+			],
+			"name": "BrowserRunDevToolsTarget",
+			"signatureHashes": [
+				"4cf8f48bc41bd376cd836659e7ff6f9273835f5952a584362210e5fc77b8319a"
 			]
 		},
 		{
@@ -33097,6 +35431,43 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "devtoolsFrontendUrl",
+					"signatureHashes": [
+						"587e6baa76c67b8ca5623d9c1f669a4459d6e0ecf2c88d674d4dba46dc82e341"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "id",
+					"signatureHashes": [
+						"3046801a00cfd5fd022260ff28080d070925c573443a89e554609181304f1a48"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "options",
+					"signatureHashes": [
+						"df182047401188571f28e9cb4ffa9f6b2f7dcf7955d00aa1244f100c2b01e795"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "webSocketDebuggerUrl",
+					"signatureHashes": [
+						"0a67d4c26561b6a3cae4d8e61247487976c27e4e71b6cfcceaae8196348e73ac"
+					]
+				}
+			],
+			"name": "BrowserRunLiveView",
+			"signatureHashes": [
+				"1df8161b1f38d9ff48785e1ab203f727b43936f2ceebbcc61b6b2ded68ee62ba"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
 					"name": "docx",
 					"optional": true,
 					"signatureHashes": [
@@ -33295,6 +35666,29 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "endTimeSeconds",
+					"signatureHashes": [
+						"10f097a5bf706db4bde8e7ef8811846d06b083281c4b7524389848a6e2f629c7"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "startTimeSeconds",
+					"signatureHashes": [
+						"d153b453c3aa7a13dd40a96fffff7810bbc8d80d86a28a925e2004c1d2b4cd5c"
+					]
+				}
+			],
+			"name": "StreamClipParams",
+			"signatureHashes": [
+				"d4262e1f406c9148b4ff0a94be1e26aedf9ac9c902163c1f67fa43c53c14ddc3"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
 					"name": "eq",
 					"optional": true,
 					"signatureHashes": [
@@ -33370,13 +35764,13 @@
 					"kind": "property",
 					"name": "status",
 					"signatureHashes": [
-						"c4291add7be7d1b07d158767212f183c40e6537eb52c15e39848e8aeb2eeae32"
+						"b144ae600cfd558247b8dd5f377acecc203544a3467df41fe2bfbb12bb593dd1"
 					]
 				}
 			],
 			"name": "InstanceStatus",
 			"signatureHashes": [
-				"21fd6355a51a53b9fccd001219dcec19339014283255ab492c354bfeeb963d79"
+				"26908a68cd7301add671158467b883840e9be9a8f68221987f24f6e7f6018111"
 			]
 		},
 		{
@@ -33446,6 +35840,47 @@
 			"name": "BrowserRunErrorResponse",
 			"signatureHashes": [
 				"8851ddd414c6ff9a178df9c9b92554e0340201c9179bd41244a5282afef40032"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
+					"name": "expiresInMs",
+					"optional": true,
+					"signatureHashes": [
+						"53e00e214e842ea8d29c1fe1a4c51dde9984c5d30c1ed3852bb746e178f859af"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "guardrails",
+					"optional": true,
+					"signatureHashes": [
+						"3b5139dd1388b133e7eb30468bfe704937085639f3908166dfb5af5f440cf6a9"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "mode",
+					"optional": true,
+					"signatureHashes": [
+						"4a96b3edd587ea3109b4b1c8c2884236c78391f5445d411d525ad1525eeadeed"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "targetId",
+					"optional": true,
+					"signatureHashes": [
+						"6ff1af5c22a35314ad21846223340deaa26aa130e363636d390ff0cbaa65fb62"
+					]
+				}
+			],
+			"name": "BrowserRunLiveViewOptions",
+			"signatureHashes": [
+				"e0cd6140bd78bc001327b9bd559eeda16d887de614b6609999d8008e85fb2773"
 			]
 		},
 		{
@@ -34494,6 +36929,71 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "guardrails",
+					"optional": true,
+					"signatureHashes": [
+						"4c6185b04ec869fdf0cd081c1aa8429f40e4120aef8dd053714a879c979794ab"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "keepAlive",
+					"optional": true,
+					"signatureHashes": [
+						"55fc0b22364fab414a39913644c76af97a6a353cb8a8a99e6789c49222d51e71"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "liveViewUrlExpiresInMs",
+					"optional": true,
+					"signatureHashes": [
+						"f6c4b9083590ae6b23ac81da1e34bf7e880e1f2503b63b4ad7877a357bea7399"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "location",
+					"optional": true,
+					"signatureHashes": [
+						"b594734abf4edc87ceb6e631748255e9bcd60848c5e66a19967cab32e2ffd090"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "outboundByHost",
+					"optional": true,
+					"signatureHashes": [
+						"00a694f38490513a97429a8a47710747b8c955a9033cbeb30d263393f3bd8e90"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "recording",
+					"optional": true,
+					"signatureHashes": [
+						"9e2851e865f7a72e6580405bd1d36fe56b5df9cefa7a1ee79ba36b8fd527b505"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "targets",
+					"optional": true,
+					"signatureHashes": [
+						"2a1b352a007e2ccd8fbf879484dc51ddc9d9f49561923e126f5af0e3818673ca"
+					]
+				}
+			],
+			"name": "BrowserRunAcquireOptions",
+			"signatureHashes": [
+				"0be76459b41e68ba6e6b39cd1593833f8d85046556518ad56ba18310a82ed595"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
 					"name": "guidance",
 					"optional": true,
 					"signatureHashes": [
@@ -34653,6 +37153,29 @@
 			"name": "StreamVideoInput",
 			"signatureHashes": [
 				"bb227517e055ce9b98c1a06c834b0f1d048c87011e5fc02e9b15e0c0437293a4"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
+					"name": "id",
+					"signatureHashes": [
+						"3046801a00cfd5fd022260ff28080d070925c573443a89e554609181304f1a48"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "pem",
+					"signatureHashes": [
+						"2f00417c331ebba697be7320f3d6e875e6571006dc4108766f6a5e0f46daa1b8"
+					]
+				}
+			],
+			"name": "StreamSigningKey",
+			"signatureHashes": [
+				"093ba219328f0b00620afd2838dbf7be7dd7e50d28e7b95bc28b2c56ecfa86f9"
 			]
 		},
 		{
@@ -35320,6 +37843,46 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "library",
+					"optional": true,
+					"signatureHashes": [
+						"dd0179bd5cb6802572a33acfaad0c08ed2ea6ff3eb2cfc3076e2bab5b4b94a6d"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "sessionId",
+					"signatureHashes": [
+						"95190ca9db431d79b683cbe5402bb01e692695f4ec5c1b9dd783fb2e25725435"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "targetId",
+					"optional": true,
+					"signatureHashes": [
+						"6ff1af5c22a35314ad21846223340deaa26aa130e363636d390ff0cbaa65fb62"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "timeout",
+					"optional": true,
+					"signatureHashes": [
+						"ea93061fc7938293f4bc3c0c4eda24dc69a46a30c7565850171627cc6703bede"
+					]
+				}
+			],
+			"name": "BrowserRunScriptSessionOptions",
+			"signatureHashes": [
+				"69e99d04975d8478b3253d4b721706a8cb85ad0f6478b2e75a4040cea92efda3"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
 					"name": "limit",
 					"optional": true,
 					"signatureHashes": [
@@ -35353,6 +37916,56 @@
 				},
 				{
 					"kind": "property",
+					"name": "offset",
+					"optional": true,
+					"signatureHashes": [
+						"e099f4000c543ce9c7af0124b921c270c8cdf2de8824a5ee7a4a96add8e9eb0c"
+					]
+				}
+			],
+			"name": "BrowserRunHistoryOptions",
+			"signatureHashes": [
+				"bc63f1929ca02904891e0777873af954034269dda3981863b3fdc6397720ed9f"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
+					"name": "limit",
+					"optional": true,
+					"signatureHashes": [
+						"600c151f78ef5ed5b8e684589b2291a2b443ea237821aa1706c4a11014bd4bbc"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "offset",
+					"optional": true,
+					"signatureHashes": [
+						"e099f4000c543ce9c7af0124b921c270c8cdf2de8824a5ee7a4a96add8e9eb0c"
+					]
+				}
+			],
+			"name": "BrowserRunListSessionsOptions",
+			"signatureHashes": [
+				"50bba986935185af47dda1e9d74415b286e3d7f85045f994d48a2ba98dd294ee"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
+					"name": "limit",
+					"optional": true,
+					"signatureHashes": [
+						"600c151f78ef5ed5b8e684589b2291a2b443ea237821aa1706c4a11014bd4bbc"
+					]
+				},
+				{
+					"kind": "property",
 					"name": "query",
 					"signatureHashes": [
 						"57ff641f205e84c1ec412903704164b1b8854d86aabd9f1a5c4680a4f7aa9ffc"
@@ -35362,6 +37975,23 @@
 			"name": "WebSearchSearchOptions",
 			"signatureHashes": [
 				"d12483898acf7833d8c984ea9fc02ef368b8c51e82193e8f664517aa1b4bc813"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
+					"name": "liveViewUrlExpiresInMs",
+					"optional": true,
+					"signatureHashes": [
+						"f6c4b9083590ae6b23ac81da1e34bf7e880e1f2503b63b4ad7877a357bea7399"
+					]
+				}
+			],
+			"name": "BrowserRunTargetOptions",
+			"signatureHashes": [
+				"4231c78c80d839b42a21ff39a39399afd41767908d91812a29f9ea3e407f8e8e"
 			]
 		},
 		{
@@ -35449,6 +38079,52 @@
 			"name": "ResponseOutputText",
 			"signatureHashes": [
 				"5803b42671596a44f1f95b615d1343f9b29c488994862ff53d94cbfe38accaf5"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
+					"name": "message",
+					"signatureHashes": [
+						"cfcf19267ec7b1793f82ed5250e5d2cd66b204e97aa1d051871d96d1479f5aa5"
+					]
+				}
+			],
+			"name": "BrowserRunTargetActionResult",
+			"signatureHashes": [
+				"ce24979c66b85a2241e0caf61d06f98f9d4116182f12e524028ba9857c817448"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
+					"name": "meta",
+					"signatureHashes": [
+						"76d4c066878f2dd97928fb868faf03b40f271618f158d834bc0362c08d3ec505"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "result",
+					"signatureHashes": [
+						"07c8c0a3980eee5171a998b4a992bf759ad236135b6971ceb1a666fec93ff5bc"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "success",
+					"signatureHashes": [
+						"be552bdee2a2aded4bcf95aab0ff9f914c249eaad3be5739b6bd4b6d5e1177a1"
+					]
+				}
+			],
+			"name": "BrowserRunSnapshotSuccessResponse",
+			"signatureHashes": [
+				"379404c94764a48425f7aac3a5faa74cf98af04f6a59a77d98e2970fd98b3e8d"
 			]
 		},
 		{
@@ -35636,36 +38312,6 @@
 			"members": [
 				{
 					"kind": "property",
-					"name": "meta",
-					"signatureHashes": [
-						"76d4c066878f2dd97928fb868faf03b40f271618f158d834bc0362c08d3ec505"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "result",
-					"signatureHashes": [
-						"ec08711b9217a6c0dcfbb320214519bf9b05483c778f58e5fba3c95ea105741e"
-					]
-				},
-				{
-					"kind": "property",
-					"name": "success",
-					"signatureHashes": [
-						"be552bdee2a2aded4bcf95aab0ff9f914c249eaad3be5739b6bd4b6d5e1177a1"
-					]
-				}
-			],
-			"name": "BrowserRunSnapshotSuccessResponse",
-			"signatureHashes": [
-				"653171604041a0c70ad995fe23c738728d6da04ef738c09a807517f9ea226e26"
-			]
-		},
-		{
-			"kind": "type-alias",
-			"members": [
-				{
-					"kind": "property",
 					"name": "metadata",
 					"optional": true,
 					"signatureHashes": [
@@ -35676,6 +38322,22 @@
 			"name": "AiSearchUploadItemOptions",
 			"signatureHashes": [
 				"d0db1ad2b4fb1c7bb74ec1f7daf239244f66d8fb58ec4b34db9236069ade7dff"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
+					"name": "mode",
+					"signatureHashes": [
+						"c9182ba37656ab9c832092b4179e41d1f8bede137fcba5f54c995d72a43e032b"
+					]
+				}
+			],
+			"name": "BrowserRunConnectionGuardrails",
+			"signatureHashes": [
+				"2c8f1ba5247e06ed4a93f26ea7ef1db8b494d0c4a07cb16716f525c302f29490"
 			]
 		},
 		{
@@ -35797,6 +38459,23 @@
 			"name": "AiSearchListInstancesParams",
 			"signatureHashes": [
 				"7f644dc9a95d40bf72bc93affcd037a45feff085f4e5868bbf611ff5ccdc9500"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
+					"name": "original",
+					"optional": true,
+					"signatureHashes": [
+						"0229cf5ca5e0e0835cf042112cfc0040e3ffed25505273a6d96597719bf64c57"
+					]
+				}
+			],
+			"name": "StreamSignedTokenFlags",
+			"signatureHashes": [
+				"7e7f968161a0442cf0ba566e7f7f50214b0128e82074b9c9e494a66434e3bb62"
 			]
 		},
 		{
@@ -36476,6 +39155,29 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "result",
+					"signatureHashes": [
+						"7b5a0a3a6a320e91056c4b8fa2525bb79aecd97434d144b7bdfe1f944c501d14"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "success",
+					"signatureHashes": [
+						"be552bdee2a2aded4bcf95aab0ff9f914c249eaad3be5739b6bd4b6d5e1177a1"
+					]
+				}
+			],
+			"name": "BrowserRunScriptSuccessResponse",
+			"signatureHashes": [
+				"c97ab19436efd059d924a1d30f704d7cb4bfc65b0bf189e3c7bfe6226cfca42b"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
 					"name": "search_context_size",
 					"optional": true,
 					"signatureHashes": [
@@ -36524,6 +39226,61 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "sessionId",
+					"signatureHashes": [
+						"95190ca9db431d79b683cbe5402bb01e692695f4ec5c1b9dd783fb2e25725435"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "targets",
+					"optional": true,
+					"signatureHashes": [
+						"7e84a26f4ed9d413e4b845736b0b812fecd07887b9c71363a3ad8b4e54b8aa37"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "webSocket",
+					"signatureHashes": [
+						"ce97d234c0a8f3e810e46969797cab75cd1c5114ed07430886d4be15742282a7"
+					]
+				}
+			],
+			"name": "BrowserRunConnection",
+			"signatureHashes": [
+				"ade2ca912f34e56103be7e63f735ef740d76a6c2ac9a593fbff3948245e14066"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
+					"name": "sessionId",
+					"signatureHashes": [
+						"95190ca9db431d79b683cbe5402bb01e692695f4ec5c1b9dd783fb2e25725435"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "targets",
+					"optional": true,
+					"signatureHashes": [
+						"7e84a26f4ed9d413e4b845736b0b812fecd07887b9c71363a3ad8b4e54b8aa37"
+					]
+				}
+			],
+			"name": "BrowserRunAcquireResult",
+			"signatureHashes": [
+				"5c82826eedf59424c37dd034c7a297025b5eb310b024b284fedf97a2c2c70ed6"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
 					"name": "source_lang",
 					"optional": true,
 					"signatureHashes": [
@@ -36555,6 +39312,22 @@
 			"members": [
 				{
 					"kind": "property",
+					"name": "status",
+					"signatureHashes": [
+						"83ff212e67639dc89cc189d008252aeed77e9407cb34f7966a409e4b6405b5b5"
+					]
+				}
+			],
+			"name": "BrowserRunCloseSessionResult",
+			"signatureHashes": [
+				"9b57215676e704da8a68c011c0ccac3d420857a7a20138a0eba66c84820ec345"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
 					"name": "summary",
 					"signatureHashes": [
 						"d0d83c85cd1b44739b233231fcfdc1acfd08e39f4bef355fe90f6ba5f6bb76a5"
@@ -36564,6 +39337,23 @@
 			"name": "AiSummarizationOutput",
 			"signatureHashes": [
 				"5a50f62560d64130b771eb3ddb20d825442478098cbf11f6a0292a15a09946a7"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"members": [
+				{
+					"kind": "property",
+					"name": "targetId",
+					"optional": true,
+					"signatureHashes": [
+						"6ff1af5c22a35314ad21846223340deaa26aa130e363636d390ff0cbaa65fb62"
+					]
+				}
+			],
+			"name": "BrowserRunConnectOptions",
+			"signatureHashes": [
+				"056ab0c95c07fda931e3c10e317b04f1fc1b4806bfc13fbcfee401abe71c529a"
 			]
 		},
 		{
@@ -37017,6 +39807,13 @@
 		},
 		{
 			"kind": "type-alias",
+			"name": "Ai_Cf_Google_Gemma_4_26B_A4B_It_Input",
+			"signatureHashes": [
+				"7e8ea10649d5eb7d6cbe667844d7d10be709c80ae588579ec0ae52b0686fae16"
+			]
+		},
+		{
+			"kind": "type-alias",
 			"name": "Ai_Cf_Leonardo_Phoenix_1_0_Output",
 			"signatureHashes": [
 				"4f704d7d644530bf03e6444ddf098bfd91d57c25c766ca071d6ff5ea241d0008"
@@ -37069,6 +39866,20 @@
 			"name": "Ai_Cf_Mistralai_Mistral_Small_3_1_24B_Instruct_Input",
 			"signatureHashes": [
 				"bb39f30f8259e882e5e6ffee263704c6716ed81e02a30eb94ac08b073c48d3a1"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"name": "Ai_Cf_Nvidia_Nemotron_3_120B_A12B_Input",
+			"signatureHashes": [
+				"423a750d0ecaaa982ca5c16dd70ddea34f4863ffd262d1a221d7ec4daaad027e"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"name": "Ai_Cf_Nvidia_Nemotron_Speech_Streaming_En_0_6B_Input",
+			"signatureHashes": [
+				"b49767b92f286aabe6da136fd63ba07af29e943c01d4ef22b033b77b1fdb9ae2"
 			]
 		},
 		{
@@ -37227,9 +40038,23 @@
 		},
 		{
 			"kind": "type-alias",
+			"name": "AnalyticsSQLParameter",
+			"signatureHashes": [
+				"5f3dd437e9634ed2febdbd4a47c3b538ecf7584d102d3e7a902f6834a47b799b"
+			]
+		},
+		{
+			"kind": "type-alias",
 			"name": "ArtifactsErrorCode",
 			"signatureHashes": [
-				"3d8253615b97099a39d7cb647862d0b7a23bf76ba7719526f86a2991b42ee267"
+				"510cd02af1bf377bfa5fae0f28200bb09db8852009be0abb1fe5579cd92d0ce3"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"name": "ArtifactsTreeEntryType",
+			"signatureHashes": [
+				"c6396e8716f838b895c2a2173a2fc2375edf5b10e08b514c651eed2cf45444c7"
 			]
 		},
 		{
@@ -37281,21 +40106,21 @@
 			"kind": "type-alias",
 			"name": "BrowserRunAccessibilityTreeOptions",
 			"signatureHashes": [
-				"1703d3b702cbc4cabc339996e672008837ab89090cdea30b16ffb30255ce5c6f"
+				"a48157ae3d8c274bc346cd69e44cd3558dfef0a15d3b17a3df7cf949823e0573"
 			]
 		},
 		{
 			"kind": "type-alias",
 			"name": "BrowserRunCommonOptions",
 			"signatureHashes": [
-				"ad6d62381ab92f0675f4401cb11bbb5ad8cbff1c42912c5fed3bbf1242db4e43"
+				"1de62bb56f24dca7fc4f4afb7626ae3aabd8a52c70f641f77f9f84b9ad0aa1d0"
 			]
 		},
 		{
 			"kind": "type-alias",
 			"name": "BrowserRunContentOptions",
 			"signatureHashes": [
-				"a5b14e3063872c2cce1bbbcd53e864ad1f94b55779e28b65889aabb32bf7cc13"
+				"568a716c0b81c1170dcd79b292cd3df49978a3728ab70807735360b8ed935035"
 			]
 		},
 		{
@@ -37309,7 +40134,7 @@
 			"kind": "type-alias",
 			"name": "BrowserRunJsonOptions",
 			"signatureHashes": [
-				"28bf5f981c070ce059af0366dbf28b6109efed0227bc00c2b80e387304fe9bec"
+				"84be58144bc00a3e5da1c20f633fa2d57e152cecc07feac5338673ee1adc9805"
 			]
 		},
 		{
@@ -37328,16 +40153,23 @@
 		},
 		{
 			"kind": "type-alias",
+			"name": "BrowserRunLiveViewMode",
+			"signatureHashes": [
+				"c3082f7ddf25f6fc10765d97fdc078da2f7de791085dae1c51697ab8a6353cc0"
+			]
+		},
+		{
+			"kind": "type-alias",
 			"name": "BrowserRunMarkdownOptions",
 			"signatureHashes": [
-				"4220ca57ddf2ea79088543fea407d638fd76c22c3c92dad90e0677e763bdd25e"
+				"7a5e03eac2d14376c3ecc701a187db7e4a8a48ca4adef31c5bfa9a1ab39f2682"
 			]
 		},
 		{
 			"kind": "type-alias",
 			"name": "BrowserRunPDFOptions",
 			"signatureHashes": [
-				"5d6bf914bd17b133c2ec204ec89efc25a7659eeef0d0dbe56d9a2a848e72ba84"
+				"ce81e9b204ca38123c1dcf3880a8f755b8008c725c2bd9927fdacc8e5eb33a64"
 			]
 		},
 		{
@@ -37358,21 +40190,28 @@
 			"kind": "type-alias",
 			"name": "BrowserRunScreenshotOptions",
 			"signatureHashes": [
-				"452585dfb39b7f9bd028ca0506920b00916156cf550af2596ee2b91b0b83b7a1"
+				"391ca7f0ca9ce7cb50889d5e3f40f08eeccfc913ae7d84d0eab0e013d77ee51b"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"name": "BrowserRunScriptLibrary",
+			"signatureHashes": [
+				"3490176efe52dd99818ed1517e7acb452ef2fd8aba08d2e8e94436d57cd95889"
 			]
 		},
 		{
 			"kind": "type-alias",
 			"name": "BrowserRunSnapshotFormat",
 			"signatureHashes": [
-				"aa96958e9955d37d0ff4ce5204f4e5d859a02f805d32677ca5b99ae04c0fd284"
+				"240c6392009347eb0160258a735928998e7ec3a3b0e30007440bbaab69a485c7"
 			]
 		},
 		{
 			"kind": "type-alias",
 			"name": "BrowserRunSnapshotOptions",
 			"signatureHashes": [
-				"73f6f3878bdabf68e24aadc5a1251d58e2e46487fb1ad29d0ba86a7e7e52641a"
+				"99fb4d5e912989e2f89c23ea05b97e3493976a7f00b238f4b651f04fb0d6f741"
 			]
 		},
 		{
@@ -37470,7 +40309,7 @@
 			"kind": "type-alias",
 			"name": "ContainerStartupOptions",
 			"signatureHashes": [
-				"0c0fd1cccefa8abcc54f64189dd78721cbc761a933b39afd8474b7e2ee9aab2a"
+				"87fe9e44d04c1f05cae3fbe8d17557e8aa80d1cc2d7af5c5d285719c721cf7c2"
 			]
 		},
 		{
@@ -37602,7 +40441,7 @@
 				"TailStream"
 			],
 			"signatureHashes": [
-				"c0c067d93e8fec160b043f62ff399d9a6e6159032a4fba31c551901d99a11a87"
+				"b2ae4521da39bd931790b522ca14b82bee8cdeebe9734133c924ae1f6cc23f4e"
 			]
 		},
 		{
@@ -37644,7 +40483,7 @@
 			"kind": "type-alias",
 			"name": "ExportedHandlerTailStreamHandler",
 			"signatureHashes": [
-				"084708ac32a72d8fd4052239e340563b1166cd87066271fa1f0c9011e70b6837"
+				"f33a2892df73ecf853eb7963db89273c407e66701dcfa9a849d429cf34e85875"
 			]
 		},
 		{
@@ -37702,7 +40541,21 @@
 			"kind": "type-alias",
 			"name": "FlagshipEvaluationContext",
 			"signatureHashes": [
-				"8970ce68bbec2aa1f7221a98bf869942e0aef31ca07c7b33dbcc8dc7ed189f3e"
+				"a3627ad2844ffd4a745d611c5e14e6c87bb119b38123b3dd67a6099744aced26"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"name": "FlagshipEvaluationContextValue",
+			"signatureHashes": [
+				"ab140a43dde71738fd7d9a3298533968d4322349ca24808135d3116c99db4d15"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"name": "FlagshipWidenedValue",
+			"signatureHashes": [
+				"f45a5eed8c8c6d96483f857970d69ab8d31a6b80c7fb37c9137f9205cd876c37"
 			]
 		},
 		{
@@ -37829,7 +40682,7 @@
 			"kind": "type-alias",
 			"name": "LoopbackForExport",
 			"signatureHashes": [
-				"be76c370839945c071f30d0f24b1323736e79a29736d8f455db731e11aa64bdc"
+				"7e984974f9ac1fe08b7e0f3ecc33c2543dfc3a6f956632987d8b7d0db4fe729e"
 			]
 		},
 		{
@@ -37953,6 +40806,20 @@
 			"name": "ReadableStreamReadResult",
 			"signatureHashes": [
 				"1c81b6f1ce6de52ea5f2d59aaa14dd4370572901a5ff6411c03fbf7c336f74f5"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"name": "RealtimeKitStorageConfig",
+			"signatureHashes": [
+				"e8ceb7a253e7f2c0c32b74f421f141cfd0564166cae8764c31995ac017072539"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"name": "RealtimeKitStorageConfigResponse",
+			"signatureHashes": [
+				"784c15e789741d5bd453d9ad7ac38fbf104241d8ca02ea0040a5a6473a8882e5"
 			]
 		},
 		{
@@ -38091,7 +40958,7 @@
 				"Rpc"
 			],
 			"signatureHashes": [
-				"80a1c5d55c12ad5ba1e35e988b1d12a13ddc150f3d05a4d8525fa4034f4a5937"
+				"2c42dad60b3b405648808acfc0317c2c0c381ffc5d01b7c4ff9dec32609c6aea"
 			]
 		},
 		{
@@ -38103,9 +40970,43 @@
 		},
 		{
 			"kind": "type-alias",
+			"name": "SpanStatusCode",
+			"namespacePath": [
+				"TailStream"
+			],
+			"signatureHashes": [
+				"48060cbebfbc9a02e8411994c823d13b23ff76aeff318612be24c4b69d61e26d"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"name": "SpanUpdateInfo",
+			"namespacePath": [
+				"TailStream"
+			],
+			"signatureHashes": [
+				"509f218b9fc41183ed5736c531c0af92c83a4c3c3efaa9e5c7247b60b64f16d3"
+			]
+		},
+		{
+			"kind": "type-alias",
 			"name": "SqlStorageValue",
 			"signatureHashes": [
 				"6ccb92e4ccfee61ef21bc1a9e69ea51066daef4e32c6108551a1abee2b812845"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"name": "StreamAccessRule",
+			"signatureHashes": [
+				"36f4e6e0f399e3e40ee724255437a521c76f0be65f62ea4c792102c8137df230"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"name": "StreamAccessRuleAction",
+			"signatureHashes": [
+				"e0790f8259619ba7ea79837537b6178333efacb8382001c8ed4895baea62e5a6"
 			]
 		},
 		{
@@ -38143,7 +41044,7 @@
 				"Rpc"
 			],
 			"signatureHashes": [
-				"d9c4ebeb69499c1f673c0d94886080613b75433038b8c021b4fd38704a9be38e"
+				"1c1d606edf3c9f51f3e40094a99346dd518dc05cf8d62dd1250f5f31b628ea7c"
 			]
 		},
 		{
@@ -38192,6 +41093,13 @@
 		},
 		{
 			"kind": "type-alias",
+			"name": "TracingSpanStatusCode",
+			"signatureHashes": [
+				"80edb10047110fb185d21a852e244e0cae93895c011b3af8aa867426227b6c0b"
+			]
+		},
+		{
+			"kind": "type-alias",
 			"name": "TypedArray",
 			"signatureHashes": [
 				"da57c2894d86c7d5b4f49d51035f80328dff87ccdf03676cc88ce7d402cf54bf"
@@ -38211,7 +41119,7 @@
 				"Rpc"
 			],
 			"signatureHashes": [
-				"e813c6085a0eebcf7fed77d322b94de164ffb3e9b78f3438695726ca31ec9f5d"
+				"445e99324120b2e08378c2b4e95dba08d5784331b0eca993911cf665767cdf8e"
 			]
 		},
 		{
@@ -38306,9 +41214,30 @@
 		},
 		{
 			"kind": "type-alias",
+			"name": "WorkflowBatchCreateOptions",
+			"signatureHashes": [
+				"86d55b0174aaec1443994b837870d4fa7c06be57f0680126f3996ca2793b4748"
+			]
+		},
+		{
+			"kind": "type-alias",
 			"name": "WorkflowDurationLabel",
 			"signatureHashes": [
 				"3265d5d1bcfb9a3b2b007bc4a1bb530d30212c137faffcdac39981067c8910b9"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"name": "WorkflowInstanceEvent",
+			"signatureHashes": [
+				"7a0f51094548862ec49700fde25556948f82fbf42e8fb1e64b3a99274ca14a66"
+			]
+		},
+		{
+			"kind": "type-alias",
+			"name": "WorkflowInstanceEventType",
+			"signatureHashes": [
+				"d04b4c8b69d21891e74d9fe28ed41a237baa32b56c33e5a9e3f0fad393d8e62b"
 			]
 		},
 		{
@@ -38480,6 +41409,204 @@
 			"name": "WebSocket",
 			"signatureHashes": [
 				"f26a26dcd928c373d78ed39babb0b1cbae66450910349ac7dfba5bef5b2db1bd"
+			]
+		},
+		{
+			"kind": "var",
+			"members": [
+				{
+					"kind": "construct-signature",
+					"name": "new()",
+					"signatureHashes": [
+						"19071d0b1773ed0b720b8d1daabf72dd34c8b2e5aa037eee94711422d34f480f"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "ABORT_ERR",
+					"signatureHashes": [
+						"99a33736a25ffe5df94fcea0536c59bd4dab6b0607cdebdc3e7a82462976f7af"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "DATA_CLONE_ERR",
+					"signatureHashes": [
+						"eeda122b1638c37b31899496dd6f2d66a3a5c9367d47dccd394cfe67971b489d"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "DOMSTRING_SIZE_ERR",
+					"signatureHashes": [
+						"943f9bf591f3e010c4f735142b5293c1692285326b7a0005758834b38a69ca3f"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "HIERARCHY_REQUEST_ERR",
+					"signatureHashes": [
+						"3ceaf4d4d26a7b62340cd44afbbd02e32f7c931219346b7ffc891a168e5362b7"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "INDEX_SIZE_ERR",
+					"signatureHashes": [
+						"fdf3148a6d69ac8a8429a8ee7f8f35a7102b72f5238193a02b94591035d8fe28"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "INUSE_ATTRIBUTE_ERR",
+					"signatureHashes": [
+						"dc980a064462f2a071b10474f98e7cb0f2cd944545c74007de9cd02404fef76f"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "INVALID_ACCESS_ERR",
+					"signatureHashes": [
+						"dfe4724d4bc1e5a8c19fbb05dff2325133924554b2af0b92ff9362d5e92cf785"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "INVALID_CHARACTER_ERR",
+					"signatureHashes": [
+						"7242364a4433fc5b3ba8df62329b332b35e4f7cbc4093a5da8bf6322eebf30d1"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "INVALID_MODIFICATION_ERR",
+					"signatureHashes": [
+						"9149a115dc4733a0d9299a250cd59d70a84ac751b2f4882a9f32a4f7addb20aa"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "INVALID_NODE_TYPE_ERR",
+					"signatureHashes": [
+						"92b874eda9677d5bf4e9ded8b15869f29dfebacfdaf9dd71840a03820a158876"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "INVALID_STATE_ERR",
+					"signatureHashes": [
+						"3391b74c13856b7ee6f057280e2e9402c921a8a4e756e247f0b43d093bc8388f"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "NAMESPACE_ERR",
+					"signatureHashes": [
+						"593e216b93c7f26aaaaaed5fcb60ad4ce7fc34b00c1ddd4c35f8f28c6baf2325"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "NETWORK_ERR",
+					"signatureHashes": [
+						"e0e5cf515da921a1dabf46480b723042b1a4183361102347510bedfb00cc720a"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "NO_DATA_ALLOWED_ERR",
+					"signatureHashes": [
+						"a12062dbbb3e2ea6009d40510f30a6021c5e67369643524b02a2b8020a37eb4b"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "NO_MODIFICATION_ALLOWED_ERR",
+					"signatureHashes": [
+						"ee4c95ad99bc959fec27af945338bb96d3f0917df859650db68d400fa9dc319a"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "NOT_FOUND_ERR",
+					"signatureHashes": [
+						"6bc176cb07b006c41d1ff4f0e8922439ca164ce99b60ce4e162524cb219e684b"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "NOT_SUPPORTED_ERR",
+					"signatureHashes": [
+						"5ec664b56ce6587522415ef67e9429f96ea3bf2ad2b0e31479381699360536ed"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "prototype",
+					"signatureHashes": [
+						"c640de37913352db7a7c0bfd2dededdf6ca01cb8e1d4bc3ccb6070d6b6b20d65"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "QUOTA_EXCEEDED_ERR",
+					"signatureHashes": [
+						"e54dcabc20d8e29bc2289881d14ee73be99639f6baf4d6e131f78449cc11049c"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "SECURITY_ERR",
+					"signatureHashes": [
+						"4be70193c035b309694930ec6719f7c073f57eb0c8091f25fa68bec58db6f35a"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "SYNTAX_ERR",
+					"signatureHashes": [
+						"8ee9da817cef852fabf167f44d5d04bd42438046a7b3f109acbc38f7ca4f65a3"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "TIMEOUT_ERR",
+					"signatureHashes": [
+						"49ee98d69f518af262fc1858ed74e7bd2f20717eba316c0fd61ff436c80d450e"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "TYPE_MISMATCH_ERR",
+					"signatureHashes": [
+						"cfa661dca720696fd659a1646103f9b6011e1bb3e37f212a17a727b0ccec7126"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "URL_MISMATCH_ERR",
+					"signatureHashes": [
+						"d74cef1a8d938cc8e5d8722176254100d14ad34843005dd4a260969ded61ddb1"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "VALIDATION_ERR",
+					"signatureHashes": [
+						"b9e324475ad05b2ab962fc41a0309e43bdeb3304748d9233cdb3a6a24022e6ea"
+					]
+				},
+				{
+					"kind": "property",
+					"name": "WRONG_DOCUMENT_ERR",
+					"signatureHashes": [
+						"c7f53cda47ec19686a64c95bb4f7c00ed9a502d4cfdc2554f0595b532985692f"
+					]
+				}
+			],
+			"name": "DOMException",
+			"signatureHashes": [
+				"3ccb369d806f6a1bda2aa9fd00f444daa2c2477513b01fcd7986c6264c8f4b27"
 			]
 		},
 		{

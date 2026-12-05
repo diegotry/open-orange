@@ -59,6 +59,7 @@ export function parseTypesArguments(args: readonly string[]): ParsedTypesArgumen
 	const parsed: ParsedTypesArguments = {
 		check: false,
 		includeEnv: true,
+		includeMainModule: true,
 		includeRuntime: true,
 		installSkills: false,
 		path: "worker-configuration.d.ts",
@@ -113,6 +114,10 @@ export function parseTypesArguments(args: readonly string[]): ParsedTypesArgumen
 			parsed.includeEnv = booleanValue(name, value);
 		} else if (name === "--no-include-env") {
 			parsed.includeEnv = false;
+		} else if (name === "--include-main-module") {
+			parsed.includeMainModule = booleanValue(name, value);
+		} else if (name === "--no-include-main-module") {
+			parsed.includeMainModule = false;
 		} else if (name === "--strict-vars") {
 			parsed.strictVars = booleanValue(name, value);
 		} else if (name === "--no-strict-vars") {
@@ -219,6 +224,7 @@ async function executeTypesCommand(
 			? {}
 			: { envInterface: parsed.envInterface }),
 		includeEnv: parsed.includeEnv,
+		includeMainModule: parsed.includeMainModule,
 		includeRuntime: parsed.includeRuntime,
 		path: parsed.path,
 		strictVars: parsed.strictVars,

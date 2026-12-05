@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { isRecord } from "../unknown-values.js";
+import { reasonPhrase } from "../../internal/reason-phrase.js";
 
 // Orange reaches a Durable Object over HTTP through the Rivet gateway. The
 // gateway adds its own request and response headers, overwrites CORS headers,
@@ -125,9 +126,14 @@ export function readDurableObjectRequestHead(request: {
 /** Transport headers for an object's response; its real head travels inside them. */
 export function durableObjectTransportResponseHeaders(
 	headers: HeaderList,
+	status: number,
 	statusText: string,
 ): HeaderEntries {
-	const head: DurableObjectResponseHead = { headers: [...headers], statusText };
+	// The caller reads the reason phrase that workerd would send over HTTP.
+	const head: DurableObjectResponseHead = {
+		headers: [...headers],
+		statusText: reasonPhrase(status, statusText),
+	};
 	const transport: HeaderEntries = [[responseHeadHeader, encodeHead(head)]];
 	// The caller's fetch() decodes the body by the coding the transport declares.
 	const coding = headers.get("content-encoding");

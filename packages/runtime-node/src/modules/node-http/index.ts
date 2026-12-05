@@ -3,105 +3,23 @@
 // through cloudflare:node.
 // https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/node/internal/internal_http_server.ts#L173-L370
 
+import { EventEmitter } from "node:events";
 import * as http from "node:http";
-import { isIPv4, type AddressInfo } from "node:net";
-import type { Duplex } from "node:stream";
+import type { AddressInfo } from "node:net";
 
 import {
 	ERR_INVALID_ARG_VALUE,
 	ERR_SERVER_ALREADY_LISTEN,
 } from "../node-internal/errors.js";
 import { validatePort } from "../node-internal/validators.js";
-import { duplexPair } from "./duplex-pair.js";
-import { nodeRequestHeaders, toFetchResponse } from "./fetch-conversion.js";
 import {
 	findSuitablePort,
 	normalizeListenArgs,
 	portMapper,
 } from "./port-mapper.js";
+import { dispatchToServer, type MessageClasses } from "./server-dispatch.js";
 
 export * from "node:http";
-
-// Sends a fetch Request through Node.js' HTTP parser over an in-memory socket.
-function dispatchToServer(
-	server: http.Server,
-	request: Request,
-	env: unknown,
-	ctx: unknown,
-): Promise<Response> {
-	const [client, serverSide] = duplexPair();
-	const address = server.address();
-	defineSocketAddress(serverSide, request.headers, typeof address === "string" ? undefined : address?.port);
-	const cloudflare: Record<string, unknown> = { ctx, env };
-	if ("cf" in request) cloudflare.cf = request.cf;
-	const response = new Promise<Response>((resolve, reject) => {
-		const pending: PendingDispatch = { cloudflare, reject, responseFinished: false };
-		pendingDispatches.set(serverSide, pending);
-		sendRequest(client, request, () => pending.responseFinished).then(resolve, reject);
-	});
-	server.emit("connection", serverSide);
-	return response;
-}
-
-// The in-memory socket reports the addresses that workerd gives a request's
-// socket, which libraries such as Express read for `req.ip` and `req.secure`.
-// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/node/internal/internal_http_incoming.ts#L88-L165
-function defineSocketAddress(socket: Duplex, headers: Headers, localPort: number | undefined): void {
-	const connectingIp = headers.get("cf-connecting-ip");
-	const remotePort = (Math.random() * 0x8000) | 0x8000;
-	const connected = <Value>(value: Value): (() => Value | undefined) => () =>
-		socket.destroyed ? undefined : value;
-	Object.defineProperties(socket, {
-		encrypted: { configurable: true, value: headers.get("x-forwarded-proto") === "https" },
-		localAddress: { configurable: true, value: headers.get("host") ?? "127.0.0.1" },
-		localPort: { configurable: true, value: localPort },
-		remoteAddress: { configurable: true, get: connected(connectingIp ?? "127.0.0.1") },
-		remoteFamily: {
-			configurable: true,
-			get: connected(connectingIp === null || isIPv4(connectingIp) ? "IPv4" : "IPv6"),
-		},
-		remotePort: { configurable: true, get: connected(remotePort) },
-	});
-}
-
-function sendRequest(
-	client: Duplex,
-	request: Request,
-	responseFinished: () => boolean,
-): Promise<Response> {
-	const url = new URL(request.url);
-	const headers = nodeRequestHeaders(request);
-	return new Promise<Response>((resolve, reject) => {
-		const outgoing = http.request({
-			createConnection: () => client,
-			headers,
-			method: request.method,
-			path: url.pathname + url.search,
-		});
-		outgoing.on("error", reject);
-		outgoing.on("response", (incoming) => {
-			resolve(toFetchResponse(request, incoming, incoming, responseFinished));
-		});
-		if (request.body === null) {
-			outgoing.end();
-			return;
-		}
-		const reader = request.body.getReader();
-		const pump = async (): Promise<void> => {
-			for (;;) {
-				const { done, value } = await reader.read();
-				if (done) break;
-				if (!outgoing.write(value)) {
-					await new Promise((drained) => outgoing.once("drain", drained));
-				}
-			}
-			outgoing.end();
-		};
-		pump().catch((error: unknown) =>
-			outgoing.destroy(error instanceof Error ? error : new Error(String(error))),
-		);
-	});
-}
 
 // workerd rejects request targets that would replace the configured authority
 // when resolved against it: `//host`, any `/` and `\\` pair, or a scheme.
@@ -194,80 +112,45 @@ export function get(...args: unknown[]): ClientRequest {
 	return outgoing;
 }
 
-// Errors thrown by a request listener reject the fetch that caused them
-// instead of escaping as uncaught exceptions, like workerd's synchronous emit.
-// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/node/internal/internal_http_server.ts#L210-L225
-interface PendingDispatch {
-	cloudflare: Record<string, unknown>;
-	reject(error: unknown): void;
-	/** Whether the server's ServerResponse has emitted `finish`. */
-	responseFinished: boolean;
-}
-
-const pendingDispatches = new WeakMap<object, PendingDispatch>();
-
-// In workerd a request's body and its response are separate streams, so destroying the request
-// leaves the response writable. Node.js shares one socket between them and destroys it, which
-// here would end the fetch with "socket hang up".
-// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/node/internal/internal_http_incoming.ts
-class BridgedIncomingMessage extends http.IncomingMessage {
-	override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
-		if (pendingDispatches.has(this.socket)) {
-			callback(error);
-			return;
-		}
-		super._destroy(error, callback);
-	}
-}
-
 type ServerArgs = [options?: http.ServerOptions | http.RequestListener, listener?: http.RequestListener];
 
 export class Server extends http.Server {
 	#port: number | null = null;
+	#classes: MessageClasses;
 
 	constructor(...args: ServerArgs) {
-		const [options, listener] = args;
-		if (typeof options === "function") {
-			super({ IncomingMessage: BridgedIncomingMessage } as http.ServerOptions, options);
-		} else if (options == null || (typeof options === "object" && !Array.isArray(options))) {
-			super({ IncomingMessage: BridgedIncomingMessage, ...options } as http.ServerOptions, listener);
-		} else {
-			// Node.js rejects options that are not an object with ERR_INVALID_ARG_TYPE.
-			super(...(args as [http.ServerOptions, http.RequestListener?]));
-		}
+		// SAFETY: Node.js validates the (options, listener) and (listener) forms itself, and rejects options that are not an object with ERR_INVALID_ARG_TYPE.
+		super(...(args as [http.ServerOptions, http.RequestListener?]));
+		const [options] = args;
+		const given = typeof options === "object" && options !== null ? options : {};
+		this.#classes = {
+			IncomingMessage: given.IncomingMessage ?? http.IncomingMessage,
+			ServerResponse: given.ServerResponse ?? http.ServerResponse,
+		};
+		// The server captures its listeners' rejections: a Worker cannot die of an unhandled
+		// rejection as Node's process would, and the client would wait for a response forever.
+		// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/node/internal/internal_http_server.ts#L218-L251
+		const kCapture = Object.getOwnPropertySymbols(this).find((symbol) => symbol.description === "kCapture");
+		if (kCapture !== undefined) Reflect.set(this, kCapture, true);
 	}
 
-	override emit(event: string | symbol, ...args: unknown[]): boolean {
-		const emitBase = (): boolean =>
-			Boolean(Reflect.apply(http.Server.prototype.emit, this, [event, ...args]));
-		const incoming = args[0];
-		if (event !== "request" || !(incoming instanceof http.IncomingMessage)) {
-			return emitBase();
-		}
-		const socket = incoming.socket;
-		const pending = pendingDispatches.get(socket);
-		// workerd exposes the Worker env, ctx, and cf on the request.
-		if (pending !== undefined) {
-			Reflect.set(incoming, "cloudflare", pending.cloudflare);
+	// A request listener's rejection destroys its response. Another event's is emitted as
+	// 'error', and an 'error' listener's own rejection is thrown uncaught.
+	[EventEmitter.captureRejectionSymbol](error: unknown, event: string | symbol, ...args: unknown[]): void {
+		if (event === "request") {
 			const response = args[1];
 			if (response instanceof http.ServerResponse) {
-				// Each dispatch has its own socket pair, so the response is the last thing the server
-				// sends. Ending the socket ends a body that is shorter than its Content-Length,
-				// which a keep-alive request would otherwise leave waiting for more bytes.
-				response.once("finish", () => {
-					pending.responseFinished = true;
-					socket.end();
-				});
+				response.destroy(error instanceof Error ? error : new Error(String(error)));
 			}
+			return;
 		}
-		try {
-			return emitBase();
-		} catch (error: unknown) {
-			if (pending === undefined) throw error;
-			pending.reject(error);
-			socket.destroy();
-			return true;
+		if (event === "error" || this.listenerCount("error") === 0) {
+			queueMicrotask(() => {
+				throw error;
+			});
+			return;
 		}
+		this.emit("error", error);
 	}
 
 	override listen(...args: unknown[]): this {
@@ -288,7 +171,7 @@ export class Server extends http.Server {
 		this.#port = findSuitablePort(port);
 		portMapper.set(this.#port, {
 			fetch: (request: Request, env?: unknown, ctx?: unknown) =>
-				dispatchToServer(this, request, env, ctx),
+				dispatchToServer(this, this.#classes, request, env, ctx),
 		});
 		queueMicrotask(() => this.emit("listening"));
 		return this;

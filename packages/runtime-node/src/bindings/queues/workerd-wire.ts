@@ -10,6 +10,7 @@ import { Headers, Request, Response } from "../../globals/http.js";
 const tag = {
 	domException: 7,
 	domExceptionV2: 8,
+	domExceptionV3: 24,
 	headers: 4,
 	nativeError: 10,
 	request: 5,
@@ -105,6 +106,34 @@ class WorkerdWireDeserializer extends Deserializer {
 		return exception;
 	}
 
+	// V8's DOMException: name, message, its own stack as any value or none,
+	// then its other own properties.
+	// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/jsg/ser.c%2B%2B#L1003-L1061
+	#domExceptionV3(): DOMException {
+		const name = this.#string();
+		const exception = new DOMException(this.#string(), name);
+		const hasStack = this.readUint32();
+		if (hasStack > 1) throw cloneError("unsupported DOMException");
+		if (hasStack === 1) {
+			Object.defineProperty(exception, "stack", { configurable: true, value: this.readValue(), writable: true });
+		} else {
+			Reflect.deleteProperty(exception, "stack");
+		}
+		const count = this.readUint32();
+		for (let index = 0; index < count; index++) {
+			const key: unknown = this.readValue();
+			if (typeof key !== "string") throw cloneError("DOMException property name is not a string.");
+			if (key === "stack") throw cloneError("DOMException has `stack` among its other properties.");
+			Object.defineProperty(exception, key, {
+				configurable: true,
+				enumerable: true,
+				value: this.readValue(),
+				writable: true,
+			});
+		}
+		return exception;
+	}
+
 	#nativeError(): Error {
 		const errorTag = this.readUint32();
 		if (errorTag >= errorClasses.length) throw cloneError(`unknown error tag (${errorTag})`);
@@ -157,6 +186,8 @@ class WorkerdWireDeserializer extends Deserializer {
 				return this.#domException(true);
 			case tag.domExceptionV2:
 				return this.#domException(false);
+			case tag.domExceptionV3:
+				return this.#domExceptionV3();
 			case tag.nativeError:
 				return this.#nativeError();
 			default:

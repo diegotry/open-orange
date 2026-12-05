@@ -31,6 +31,7 @@ export interface GenerateWranglerTypesOptions {
 	envFile?: string[];
 	envInterface?: string;
 	includeEnv?: boolean;
+	includeMainModule?: boolean;
 	includeRuntime?: boolean;
 	path?: string;
 	strictVars?: boolean;
@@ -308,6 +309,8 @@ export interface ResolvedWranglerConfiguration {
 	normalizedConfiguration: string;
 	preserveFileNames: boolean;
 	requestSignalPassthrough: boolean;
+	// `no_temporal`: the Worker opts out of the Temporal global.
+	noTemporal: boolean;
 	projectRoot: string;
 	queueConsumers: RuntimeQueueConsumer[];
 	// `routes` and `route`, as patterns. A custom domain is its host followed by `/*`.
@@ -367,7 +370,7 @@ function bindingsFromRunnerEnvironment(environment: Readonly<Record<string, stri
 	return { missing, secrets: take(workerSecretsVariable), vars: take(workerVarsVariable) };
 }
 
-// In Wrangler 4.129.0, `convertConfigToBindings` takes the preview name with `usePreviewIds: true`,
+// In Wrangler 4.168.0, `convertConfigToBindings` takes the preview name with `usePreviewIds: true`,
 // as `wrangler dev` (`resolveBindings`) and the exported start-worker conversion call it. `wrangler
 // deploy` (`deployWorker`) calls it with `usePreviewIds: false`, which Wrangler does not export, so
 // a deployed Worker drops the preview names before the exported conversion.
@@ -1560,8 +1563,9 @@ export function hasWranglerUpdateCheckStarted(): boolean {
 // as `kv_namespace` silently drops a binding. `unstable_readConfig` does not
 // return its diagnostics, so Orange captures the rendered warnings for the one
 // synchronous call and fails on each "Unexpected fields found" line that has a
-// value. An empty field binds nothing, and a newer Wrangler writes some empty,
-// such as `k2: []` in 4.147, so Orange ignores those and reports them.
+// value. An empty field binds nothing, and a newer Wrangler writes one empty for
+// each binding type it knows (4.169 added `realtimekit: []`), so Orange ignores
+// those and reports them.
 function readConfigRejectingUnknownFields(
 	wrangler: WranglerApi,
 	args: Parameters<WranglerApi["unstable_readConfig"]>[0],
@@ -1804,6 +1808,7 @@ export async function loadWranglerConfiguration(
 		normalizedConfiguration,
 		preserveFileNames: config.preserveFileNames,
 		requestSignalPassthrough: compatibilityFlags.includes("request_signal_passthrough"),
+		noTemporal: compatibilityFlags.includes("no_temporal"),
 		projectRoot,
 		queueConsumers: config.queueConsumers,
 		routes: parseRoutes(config.raw),

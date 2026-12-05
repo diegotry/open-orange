@@ -52,7 +52,7 @@
 		},
 		{
 			"product": "Workflows",
-			"orange": "Cloudflare's own Workflows engine, copied from @cloudflare/workflows-shared 0.15.1, with one Rivet Actor per instance",
+			"orange": "Cloudflare's own Workflows engine, copied from @cloudflare/workflows-shared 0.15.3, with one Rivet Actor per instance",
 			"status": "partial",
 			"note": "create, get, status, sendEvent, steps, terminate, pause, resume, restart, and delete work, also with script_name across Workers in one session. terminate cannot stop a step callback that is already running.",
 			"evidence": ["docs/modules/workflows.mdx", "docs/modules/multi-worker.mdx", "packages/runtime-node/src/bindings/workflows/binding.ts", "packages/runtime-node/src/bindings/workflows/engine/LICENSE"]

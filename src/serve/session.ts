@@ -129,6 +129,7 @@ export async function serveSession(options: ServeSessionOptions): Promise<number
 				port: serving ? options.port : 0,
 				projectRoot: config.projectRoot,
 				...(config.requestSignalPassthrough ? { requestSignalPassthrough: true } : {}),
+				...(config.noTemporal ? { noTemporal: true } : {}),
 				trustForwardedProto: true,
 				queueConsumers: config.queueConsumers,
 				rivetEndpoint: options.endpoint,

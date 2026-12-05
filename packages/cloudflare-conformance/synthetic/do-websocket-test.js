@@ -116,6 +116,7 @@ function stubFor(env, name) {
 export const acceptedWebSocketIsListed = {
   async test(ctrl, env) {
     const stub = stubFor(env, 'ws-smoke');
+    assert.strictEqual(await stub.count(), 0);
     const client = await connect(stub);
     assert.strictEqual(await stub.count(), 1);
     await hangUp(client);

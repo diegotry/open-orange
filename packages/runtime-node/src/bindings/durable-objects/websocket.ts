@@ -258,6 +258,7 @@ export async function prepareDurableObjectWebSocket(
 				return new OrangeResponse(result.body, {
 					headers: durableObjectTransportResponseHeaders(
 						result.headers,
+						result.status,
 						result.statusText,
 					),
 					status: result.status,

@@ -629,11 +629,12 @@ class SqlStorageCursorImplementation<
 		return row;
 	}
 
-	next(): { done?: false; value: T } | { done: true; value?: never } {
+	next(): IteratorResult<T, undefined> {
 		const row = this.#takeRaw();
-		return row === undefined
-			? { done: true }
-			: { done: false, value: this.#toObject(row) };
+		if (row !== undefined) return { done: false, value: this.#toObject(row) };
+		// SAFETY: workerd's end result has no `value` key, though its declared type has one.
+		// https://github.com/cloudflare/workerd/blob/4756b99d9697dab382c60cafe52447135d6cef98/src/workerd/api/sql.c%2B%2B#L260-L266
+		return { done: true } as IteratorReturnResult<undefined>;
 	}
 
 	toArray(): T[] {
@@ -654,6 +655,18 @@ class SqlStorageCursorImplementation<
 			);
 		}
 		return first.value;
+	}
+
+	// Ends the query without reading on, so a closed cursor reads as one that ran to its end.
+	// rowsRead, rowsWritten and columnNames stay. Orange reads every row up front, so there is no
+	// open statement to release.
+	// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/sql.c%2B%2B#L312-L317
+	close(): void {
+		this.#index = this.#rows.length;
+	}
+
+	[Symbol.dispose](): void {
+		this.close();
 	}
 
 	*raw<U extends SqlStorageValue[]>(): IterableIterator<U> {

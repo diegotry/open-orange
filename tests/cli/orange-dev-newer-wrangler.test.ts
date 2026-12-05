@@ -6,18 +6,19 @@ import { test } from "node:test";
 
 import { runOrange, startOrangeDev, stopProjectEngines } from "../harness/orange-dev.js";
 
-// Shaped like the `dist/server/wrangler.json` that `@cloudflare/vite-plugin` writes with
-// Wrangler 4.147.0: Wrangler's normalized config, with an empty list for each binding type,
-// including `k2: []` when the Worker has no K2 binding. This is a subset of those fields;
-// `k2` is new in 4.147 and is the one that the Wrangler Orange pins does not know.
-function viteBuildConfig(k2: unknown[]): Record<string, unknown> {
+// Shaped like the `dist/server/wrangler.json` that `@cloudflare/vite-plugin` writes: Wrangler's
+// normalized config, with an empty list for each binding type it knows. Wrangler 4.169 added
+// `realtimekit: []` this way. `future_bindings` stands for the next such field, one that the
+// Wrangler Orange pins does not know yet.
+function viteBuildConfig(futureBindings: unknown[]): Record<string, unknown> {
 	return {
 		compatibility_date: "2026-09-03",
 		compatibility_flags: [],
 		d1_databases: [],
 		dispatch_namespaces: [],
 		durable_objects: { bindings: [] },
-		k2,
+		future_bindings: futureBindings,
+		k2: [],
 		kv_namespaces: [],
 		main: "w.js",
 		migrations: [],
@@ -26,6 +27,7 @@ function viteBuildConfig(k2: unknown[]): Record<string, unknown> {
 		pipelines: [],
 		queues: { consumers: [], producers: [] },
 		r2_buckets: [],
+		realtimekit: [],
 		rules: [],
 		send_email: [],
 		services: [],
@@ -45,16 +47,16 @@ test("orange dev runs a config that a newer Wrangler wrote with an empty field O
 		try {
 			const response = await fetch(dev.origin);
 			assert.equal(await response.text(), "served", dev.output());
-			assert.match(dev.output(), /ignores these empty configuration fields that it does not know: k2\./);
+			assert.match(dev.output(), /ignores these empty configuration fields that it does not know: future_bindings\./);
 		} finally {
 			await dev.close();
 		}
 
-		// A K2 binding with a stream is one Orange cannot run, so it must not be dropped silently.
-		await writeFile(join(directory, "wrangler.json"), JSON.stringify(viteBuildConfig([{ binding: "EVENTS", stream: "events" }])));
+		// A field with a value binds something Orange cannot run, so it must not be dropped silently.
+		await writeFile(join(directory, "wrangler.json"), JSON.stringify(viteBuildConfig([{ app_id: "app", binding: "MEETINGS" }])));
 		const refused = await runOrange(directory, ["dev", "--port", "0"], "wrangler.json");
 		assert.equal(refused.code, 1, refused.output);
-		assert.match(refused.output, /Unknown Wrangler configuration fields: k2\. .*cannot use a field a newer Wrangler added/);
+		assert.match(refused.output, /Unknown Wrangler configuration fields: future_bindings\. .*cannot use a field a newer Wrangler added/);
 	} finally {
 		await stopProjectEngines(directory);
 		await rm(directory, { force: true, recursive: true });

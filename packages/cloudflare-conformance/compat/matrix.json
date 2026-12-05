@@ -4031,7 +4031,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "22-39"
+					"lines": "23-40"
 				},
 				{
 					"kind": "test",
@@ -4089,7 +4089,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "11-13"
+					"lines": "12-14"
 				},
 				{
 					"kind": "test",
@@ -4115,7 +4115,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "11-20"
+					"lines": "12-21"
 				}
 			]
 		},
@@ -4136,7 +4136,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "11-20"
+					"lines": "12-21"
 				}
 			]
 		},
@@ -4263,7 +4263,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "11-20"
+					"lines": "12-21"
 				}
 			]
 		},
@@ -4284,7 +4284,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "11-20"
+					"lines": "12-21"
 				}
 			]
 		},
@@ -4305,7 +4305,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "11-20"
+					"lines": "12-21"
 				}
 			]
 		},
@@ -4427,7 +4427,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "22-39"
+					"lines": "23-40"
 				},
 				{
 					"kind": "test",
@@ -4448,12 +4448,12 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/native.ts",
-					"lines": "245-249"
+					"lines": "194-198"
 				},
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/native.ts",
-					"lines": "319-326"
+					"lines": "268-274"
 				},
 				{
 					"kind": "test",
@@ -4475,7 +4475,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/native.ts",
-					"lines": "245-249"
+					"lines": "194-198"
 				},
 				{
 					"kind": "test",
@@ -4496,7 +4496,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/native.ts",
-					"lines": "285-317"
+					"lines": "234-266"
 				},
 				{
 					"kind": "test",
@@ -4517,7 +4517,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/native.ts",
-					"lines": "285-317"
+					"lines": "234-266"
 				},
 				{
 					"kind": "test",
@@ -4538,12 +4538,12 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/native.ts",
-					"lines": "12"
+					"lines": "13"
 				},
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/native.ts",
-					"lines": "319-326"
+					"lines": "268-274"
 				},
 				{
 					"kind": "test",
@@ -4647,7 +4647,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/native.ts",
-					"lines": "267-283"
+					"lines": "216-232"
 				},
 				{
 					"kind": "test",
@@ -4865,7 +4865,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/structured-clone.ts",
-					"lines": "8-80"
+					"lines": "1-254"
 				},
 				{
 					"kind": "test",
@@ -5102,7 +5102,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/crypto.ts",
-					"lines": "494-624"
+					"lines": "431-561"
 				},
 				{
 					"kind": "test",
@@ -5139,7 +5139,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/crypto.ts",
-					"lines": "513-522"
+					"lines": "450-459"
 				}
 			]
 		},
@@ -5155,7 +5155,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/crypto.ts",
-					"lines": "281-317"
+					"lines": "218-254"
 				},
 				{
 					"kind": "test",
@@ -5176,7 +5176,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/crypto.ts",
-					"lines": "81-86"
+					"lines": "18-23"
 				},
 				{
 					"kind": "test",
@@ -5191,16 +5191,16 @@
 			"name": "crypto.DigestStream",
 			"status": "supported",
 			"cloudflare": "A WritableStream that computes a digest of the bytes written to it.",
-			"orange": "A WritableStream over node:crypto createHash().",
-			"notes": "None.",
-			"unverified": "No upstream test in the saved run uses DigestStream.",
+			"orange": "workerd's DigestStream: MD5, SHA-1 to SHA-512, CRC32, CRC32C, and CRC64NVME, over byte and string chunks, with toWellFormed, a BigInt bytesWritten, and Symbol.dispose.",
+			"notes": "tests-streams--digest-cpp passes 56 of 57. The thenable check on the digest ArrayBuffer runs at close(), where workerd's C++ implementation runs it when the digest is awaited.",
 			"evidence": [
 				{
 					"kind": "code",
-					"path": "packages/runtime-node/src/globals/crypto.ts",
-					"lines": "46-79"
+					"path": "packages/runtime-node/src/globals/digest-stream.ts",
+					"lines": "276-373"
 				}
-			]
+			],
+			"unverified": "The saved run predates workerd's tests-streams--digest-cpp suite."
 		},
 		{
 			"id": "api-crypto-get-random-values",
@@ -5215,7 +5215,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/crypto.ts",
-					"lines": "644-649"
+					"lines": "581-586"
 				}
 			]
 		},
@@ -5231,7 +5231,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/crypto.ts",
-					"lines": "650-652"
+					"lines": "587-589"
 				},
 				{
 					"kind": "test",
@@ -5304,7 +5304,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/native.ts",
-					"lines": "253-265"
+					"lines": "202-214"
 				},
 				{
 					"kind": "test",
@@ -5459,7 +5459,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/native.ts",
-					"lines": "258-261"
+					"lines": "207-210"
 				},
 				{
 					"kind": "test",
@@ -5609,7 +5609,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "16-19"
+					"lines": "17-20"
 				},
 				{
 					"kind": "test",
@@ -5630,7 +5630,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "16-19"
+					"lines": "17-20"
 				},
 				{
 					"kind": "test",
@@ -5781,7 +5781,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/native.ts",
-					"lines": "253"
+					"lines": "202"
 				},
 				{
 					"kind": "test",
@@ -5932,7 +5932,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/abort.ts",
-					"lines": "8-50"
+					"lines": "17-68"
 				},
 				{
 					"kind": "test",
@@ -5958,7 +5958,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/abort.ts",
-					"lines": "8-50"
+					"lines": "17-68"
 				},
 				{
 					"kind": "test",
@@ -6228,8 +6228,8 @@
 			"evidence": [
 				{
 					"kind": "code",
-					"path": "packages/runtime-node/src/globals/native.ts",
-					"lines": "53-63"
+					"path": "packages/runtime-node/src/globals/dom-exception.ts",
+					"lines": "35-89"
 				},
 				{
 					"kind": "test",
@@ -8020,7 +8020,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/modules/node-http/index.ts",
-					"lines": "175-208"
+					"lines": "117-216"
 				},
 				{
 					"kind": "test",
@@ -8379,7 +8379,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/modules/node/timers-promises.ts",
-					"lines": "1-210"
+					"lines": "1-197"
 				},
 				{
 					"kind": "test",
@@ -8606,7 +8606,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/modules/cloudflare-node/index.ts",
-					"lines": "43-90"
+					"lines": "45-209"
 				},
 				{
 					"kind": "test",
@@ -8802,7 +8802,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "37"
+					"lines": "45"
 				},
 				{
 					"kind": "test",
@@ -13526,7 +13526,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/native.ts",
-					"lines": "245-248"
+					"lines": "194-197"
 				},
 				{
 					"kind": "doc",

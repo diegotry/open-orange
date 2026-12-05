@@ -1,5 +1,6 @@
 // Capture compatible Node.js web-platform globals before the Cloudflare global
 // installer replaces the process-wide properties.
+export { DOMException } from "./dom-exception.js";
 import { reportError } from "./global-scope.js";
 import { installNodePolyfills } from "./node-polyfills.js";
 import "./stream-compat.js";
@@ -11,59 +12,7 @@ const NativeAbortController = globalThis.AbortController;
 const NativeAbortSignal = globalThis.AbortSignal;
 const nodeConsole = globalThis.console;
 
-export interface DOMExceptionConstructor {
-	readonly prototype: DOMException;
-	new (message?: string, name?: string): DOMException;
-	isError(value: unknown): value is Error;
-	readonly ABORT_ERR: number;
-	readonly DATA_CLONE_ERR: number;
-	readonly DOMSTRING_SIZE_ERR: number;
-	readonly HIERARCHY_REQUEST_ERR: number;
-	readonly INDEX_SIZE_ERR: number;
-	readonly INUSE_ATTRIBUTE_ERR: number;
-	readonly INVALID_ACCESS_ERR: number;
-	readonly INVALID_CHARACTER_ERR: number;
-	readonly INVALID_MODIFICATION_ERR: number;
-	readonly INVALID_NODE_TYPE_ERR: number;
-	readonly INVALID_STATE_ERR: number;
-	readonly NAMESPACE_ERR: number;
-	readonly NETWORK_ERR: number;
-	readonly NO_DATA_ALLOWED_ERR: number;
-	readonly NO_MODIFICATION_ALLOWED_ERR: number;
-	readonly NOT_FOUND_ERR: number;
-	readonly NOT_SUPPORTED_ERR: number;
-	readonly QUOTA_EXCEEDED_ERR: number;
-	readonly SECURITY_ERR: number;
-	readonly SYNTAX_ERR: number;
-	readonly TIMEOUT_ERR: number;
-	readonly TYPE_MISMATCH_ERR: number;
-	readonly URL_MISMATCH_ERR: number;
-	readonly VALIDATION_ERR: number;
-	readonly WRONG_DOCUMENT_ERR: number;
-}
-
-function isDOMExceptionConstructor(value: unknown): value is DOMExceptionConstructor {
-	return (
-		typeof value === "function" &&
-		typeof Reflect.get(value, "isError") === "function" &&
-		typeof Reflect.get(value, "prototype") === "object"
-	);
-}
-
-const maybeNativeDOMException: unknown = globalThis.DOMException;
-if (typeof maybeNativeDOMException !== "function") {
-	throw new Error("Node.js does not provide the required DOMException global");
-}
-if (typeof Reflect.get(maybeNativeDOMException, "isError") !== "function") {
-	Reflect.defineProperty(maybeNativeDOMException, "isError", {
-		configurable: true,
-		value: Error.isError,
-	});
-}
-if (!isDOMExceptionConstructor(maybeNativeDOMException)) {
-	throw new Error("Node.js does not provide the required DOMException global");
-}
-const NativeDOMException = maybeNativeDOMException;
+export type { DOMExceptionConstructor } from "./dom-exception.js";
 
 export interface BlobConstructor {
 	readonly prototype: Blob;
@@ -319,7 +268,6 @@ export function installPerformanceEntryJson(): void {
 export {
 	NativeAbortController as AbortController,
 	NativeAbortSignal as AbortSignal,
-	NativeDOMException as DOMException,
 	nodeConsole as console,
 	nodePerformance as performance,
 	nodeStructuredClone as structuredClone,

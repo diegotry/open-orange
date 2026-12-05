@@ -3,8 +3,10 @@ import { promisify } from "node:util";
 
 import {
 	type AnyFunction,
+	type PathSpec,
 	callbackWrapper,
 	mapGlobArgs,
+	mapPaths,
 	read,
 	restoreError,
 	restoreResult,
@@ -118,9 +120,35 @@ export const realpathSync = Object.assign(wrapped(nodeFs.realpathSync, "realpath
 	native: syncWrapper(nodeFs.realpathSync.native, read, "realpath"),
 });
 
+// A stream opens its path through `options.fs`. Giving it the mapped `open` keeps the Worker path
+// as the stream's `path` and in an open error, which the stream emits after it returns.
+const streamFs = { ...nodeFs, open };
+
+function streamWrapper<F extends AnyFunction>(fn: F, spec: PathSpec): F {
+	return wrapperOf<F>(function (this: unknown, ...args: unknown[]): unknown {
+		const mapped = mapPaths(args, spec, "open");
+		if (mapped.error !== undefined) throw mapped.error;
+		const [path, options, ...rest] = args;
+		const given: unknown = typeof options === "string" ? { encoding: options } : (options ?? {});
+		// A stream over a file descriptor never opens a path, and Node.js rejects a FileHandle
+		// together with `options.fs`.
+		if (
+			typeof given !== "object" ||
+			given === null ||
+			Reflect.get(given, "fs") != null ||
+			Reflect.get(given, "fd") != null
+		) {
+			return Reflect.apply(fn, this, mapped.args);
+		}
+		// Node.js also reads the options' inherited fields, so they stay the prototype.
+		const streamOptions: object = Object.assign(Object.create(given), { fs: streamFs });
+		return Reflect.apply(fn, this, [path, streamOptions, ...rest]);
+	});
+}
+
+export const createReadStream = streamWrapper(nodeFs.createReadStream, read);
+export const createWriteStream = streamWrapper(nodeFs.createWriteStream, writeAccess);
 // These return an object instead of taking a callback, so they map like sync calls.
-export const createReadStream = syncWrapper(nodeFs.createReadStream, read, "open");
-export const createWriteStream = syncWrapper(nodeFs.createWriteStream, writeAccess, "open");
 export const openAsBlob = syncWrapper(nodeFs.openAsBlob, read, "open");
 export const watch = syncWrapper(nodeFs.watch, read, "watch");
 export const watchFile = syncWrapper(nodeFs.watchFile, read, "watch");

@@ -6,7 +6,7 @@ import {
 	createGzip,
 } from "node:zlib";
 
-import { bodyChunkBytes, responseEncodesBodyManually } from "./http.js";
+import { responseEncodesBodyManually, sentBodyChunkBytes } from "./http.js";
 
 export type ContentCoding = "br" | "gzip";
 
@@ -58,7 +58,7 @@ function transformBody(
 		Readable.fromWeb(body, { objectMode: true }),
 		async function* (chunks: AsyncIterable<unknown>) {
 			for await (const chunk of chunks) {
-				const bytes = bodyChunkBytes(chunk);
+				const bytes = sentBodyChunkBytes(chunk);
 				if (bytes.byteLength > 0) yield bytes;
 			}
 		},

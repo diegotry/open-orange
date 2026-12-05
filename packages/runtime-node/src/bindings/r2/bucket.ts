@@ -48,6 +48,17 @@ function isReadableStream(value: unknown): value is ReadableStream<unknown> {
 	return isObject(value) && typeof Reflect.get(value, "getReader") === "function";
 }
 
+// A put that fails before it reads its body stream cancels the stream, so its
+// writer does not wait forever. Canceling is best effort, and the put reports
+// its own error.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/r2-bucket.c%2B%2B#L891-L905
+function cancelUnsentBody(value: unknown): void {
+	if (!isReadableStream(value) || value.locked) return;
+	value
+		.cancel(new Error("Stream cancelled because the associated put operation encountered an error."))
+		.catch(() => {});
+}
+
 function validateKey(key: string): void {
 	if (Buffer.byteLength(key) > r2Limits.maxKeySize) throw R2StorageError.of("InvalidObjectName");
 }
@@ -189,10 +200,20 @@ export class R2Bucket {
 		}
 	}
 
+	// An invalid key fails with workerd's validation error first, so only a
+	// valid key reaches the unsupported-feature error.
+	// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/r2-bucket.c%2B%2B#L381-L399
 	#unsupportedSsecKey(action: R2Action, options: unknown): void {
-		if (isObject(options) && options.ssecKey !== undefined) {
-			throw notSupported(action, "ssecKey (customer-provided encryption keys)");
+		if (!isObject(options) || options.ssecKey === undefined) return;
+		const key: unknown = options.ssecKey;
+		if (key instanceof ArrayBuffer || ArrayBuffer.isView(key)) {
+			if (key.byteLength !== 32) throw new Error("SSE-C Key must be 32 bytes in length");
+		} else {
+			const text = String(key);
+			if (!/^[0-9a-f]+$/.test(text)) throw new Error("SSE-C Key has invalid format");
+			if (text.length !== 64) throw new Error("SSE-C Key must be 32 bytes in length");
 		}
+		throw notSupported(action, "ssecKey (customer-provided encryption keys)");
 	}
 
 	async head(key: string): Promise<R2Object | null> {
@@ -216,20 +237,26 @@ export class R2Bucket {
 	}
 
 	async put(key: string, value: unknown, options?: unknown): Promise<R2Object | null> {
-		const name = String(key);
-		const record = isObject(options) ? options : {};
-		const onlyIf = parseConditional(record.onlyIf);
-		const expected = parseExpectedChecksum(record);
-		this.#unsupportedSsecKey("put", options);
-		const stored = await this.#run("put", name, async () => {
-			const metadata = writeMetadata(record);
-			const body = await putValue(value);
-			return await this.#backend.put(name, body, {
-				...metadata,
-				expected,
-				...(onlyIf === undefined ? {} : { onlyIf }),
+		let stored: Awaited<ReturnType<R2Backend["put"]>>;
+		try {
+			const name = String(key);
+			const record = isObject(options) ? options : {};
+			const onlyIf = parseConditional(record.onlyIf);
+			const expected = parseExpectedChecksum(record);
+			this.#unsupportedSsecKey("put", options);
+			stored = await this.#run("put", name, async () => {
+				const metadata = writeMetadata(record);
+				const body = await putValue(value);
+				return await this.#backend.put(name, body, {
+					...metadata,
+					expected,
+					...(onlyIf === undefined ? {} : { onlyIf }),
+				});
 			});
-		});
+		} catch (error: unknown) {
+			cancelUnsentBody(value);
+			throw error;
+		}
 		return stored === null ? null : new R2Object(stored);
 	}
 

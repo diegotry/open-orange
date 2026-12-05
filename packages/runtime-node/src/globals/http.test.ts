@@ -30,7 +30,8 @@ test("constructs status 101 WebSocket responses outside Undici's status range", 
 	});
 
 	assert.equal(response.status, 101);
-	assert.equal(response.statusText, "Switching Protocols");
+	// Like any Response built without a statusText; only the HTTP reason phrase defaults.
+	assert.equal(response.statusText, "");
 	assert.equal(response.ok, false);
 	assert.equal(response.body, null);
 	assert.equal(response.webSocket, pair[0]);

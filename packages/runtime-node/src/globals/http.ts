@@ -8,10 +8,13 @@ import {
 	fetch as undiciFetch,
 } from "undici";
 import { parseFormDataBody } from "./form-data.js";
-import { ReadableStream, structuredClone } from "./native.js";
+import { ReadableStream, structuredClone, WritableStream } from "./native.js";
+import { markTeed } from "./stream-compat.js";
 import { expectedLengthOf } from "./web-compat.js";
 import { markWorkerdClass } from "./workerd-class.js";
 import { Blob as NodeBlob } from "node:buffer";
+import * as nodeStream from "node:stream";
+import * as nodeUtil from "node:util";
 import {
 	URLSearchParams as NodeURLSearchParams,
 } from "node:url";
@@ -178,6 +181,18 @@ function byteView(value: ArrayBufferView): Uint8Array {
 
 const notBytesMessage = "This ReadableStream did not return bytes.";
 
+// A view's bytes, or none when its buffer is detached or a shrink has left the
+// view out of bounds. A DataView's byteLength getter throws in both cases.
+function viewBytes(view: ArrayBufferView): Uint8Array {
+	let length: number;
+	try {
+		length = view.byteLength;
+	} catch {
+		return new Uint8Array(0);
+	}
+	return length === 0 ? new Uint8Array(0) : new Uint8Array(view.buffer, view.byteOffset, length);
+}
+
 // Workerd accepts any ArrayBuffer or ArrayBufferView chunk in a body stream and
 // skips empty ones, including detached buffers.
 // https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/api/streams/standard.c%2B%2B#L3420-L3445
@@ -185,11 +200,7 @@ function chunkBytes(chunk: unknown): Uint8Array | undefined {
 	if (chunk instanceof ArrayBuffer || chunk instanceof SharedArrayBuffer) {
 		return chunk.byteLength === 0 ? new Uint8Array(0) : new Uint8Array(chunk);
 	}
-	if (ArrayBuffer.isView(chunk)) {
-		// A DataView over a detached buffer throws on byteLength.
-		if (chunk.buffer instanceof ArrayBuffer && chunk.buffer.detached) return new Uint8Array(0);
-		return chunk.byteLength === 0 ? new Uint8Array(0) : byteView(chunk);
-	}
+	if (ArrayBuffer.isView(chunk)) return viewBytes(chunk);
 	return undefined;
 }
 
@@ -201,9 +212,26 @@ export function bodyChunkBytes(chunk: unknown): Uint8Array {
 	return bytes;
 }
 
-// Copies a body chunk into a new Uint8Array that the caller can transfer.
+// Views a chunk of a body that the runtime sends on (a fetch request body, a
+// returned response) as bytes. Workerd sends a string chunk as its UTF-8, with
+// lone surrogates replaced, though a body read in JavaScript rejects it.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/streams/internal.c%2B%2B#L2537-L2540
+export function sentBodyChunkBytes(chunk: unknown): Uint8Array {
+	return typeof chunk === "string" ? new TextEncoder().encode(chunk) : bodyChunkBytes(chunk);
+}
+
+// Copies a chunk of a body the runtime sends on into a new Uint8Array that the
+// caller can transfer.
 export function copyBodyChunk(chunk: unknown): Uint8Array {
-	return bodyChunkBytes(chunk).slice();
+	return typeof chunk === "string" ? sentBodyChunkBytes(chunk) : bodyChunkBytes(chunk).slice();
+}
+
+// A chunk of a body read in JavaScript (text(), arrayBuffer() and the like).
+// Unlike a body sent on, a bare SharedArrayBuffer is not bytes here.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/streams/standard.c%2B%2B#L3567-L3576
+function consumedChunkBytes(chunk: unknown): Uint8Array {
+	if (chunk instanceof SharedArrayBuffer) throw new TypeError(notBytesMessage);
+	return bodyChunkBytes(chunk);
 }
 
 // Captured so that a Worker patching the controller prototype cannot observe
@@ -215,26 +243,57 @@ const controllerPrototype: object = Reflect.get(
 const controllerEnqueue: Function = Reflect.get(controllerPrototype, "enqueue");
 const controllerClose: Function = Reflect.get(controllerPrototype, "close");
 const readableStreamValues: Function = Reflect.get(ReadableStream.prototype, "values");
+const readableStreamPipeTo: Function = Reflect.get(ReadableStream.prototype, "pipeTo");
 
-async function readAllBytes(stream: ReadableStream): Promise<Uint8Array> {
-	const reader = readerOf(stream);
-	const parts: Uint8Array[] = [];
-	let total = 0;
-	for (;;) {
-		const result = await reader.read();
-		if (result.done) break;
-		let bytes: Uint8Array;
-		try {
-			bytes = bodyChunkBytes(result.value);
-		} catch (error: unknown) {
-			await reader.cancel(error);
-			throw error;
-		}
-		if (bytes.byteLength === 0) continue;
-		parts.push(bytes.slice());
-		total += bytes.byteLength;
+const bodyUsedMessage =
+	"Body has already been used. It can only be used once. Use tee() first if you need to read it twice.";
+const lockedMessage = "This ReadableStream is currently locked to a reader.";
+
+type UndiciBody = UndiciRequest | UndiciResponse;
+
+function isDisturbed(stream: object): boolean {
+	const check: unknown = Reflect.get(nodeStream, "isDisturbed");
+	return typeof check === "function" && Reflect.apply(check, undefined, [stream]) === true;
+}
+
+// Reads a whole body into parts with workerd's chunk rules. A pipe reads with
+// internal read requests, so no promise inside resolves with a read result and
+// a patched Object.prototype.then sees only the result the caller gets. This
+// resolves with undefined for the same reason. The pipe releases the stream
+// when the body ends, as workerd does.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/js-readable-stream.c%2B%2B#L1202-L1221
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/streams/standard.c%2B%2B#L3877-L3881
+async function collectBody(target: UndiciBody, parts: Uint8Array[]): Promise<void> {
+	const stream = target.body;
+	if (stream === null) return;
+	if (target.bodyUsed) throw new TypeError(bodyUsedMessage);
+	if (stream.locked) throw new TypeError(lockedMessage);
+	// Without prototypes, so a Worker's additions to Object.prototype do not
+	// become sink methods or strategy options.
+	const sink = new WritableStream(
+		{
+			__proto__: null,
+			write(chunk: unknown) {
+				const bytes = consumedChunkBytes(chunk);
+				if (bytes.byteLength > 0) parts.push(bytes.slice());
+			},
+		},
+		{ __proto__: null, highWaterMark: 1 },
+	);
+	try {
+		await Reflect.apply(readableStreamPipeTo, stream, [sink]);
+	} catch (error: unknown) {
+		// A failed read leaves the body locked, as workerd's read-all does. Only
+		// a read that reaches the end releases it.
+		readerOf(stream);
+		throw error;
 	}
-	reader.releaseLock();
+}
+
+function joinParts(parts: readonly Uint8Array[]): Uint8Array {
+	if (parts.length === 1 && parts[0] !== undefined) return parts[0];
+	let total = 0;
+	for (const part of parts) total += part.byteLength;
 	const result = new Uint8Array(total);
 	let offset = 0;
 	for (const part of parts) {
@@ -244,34 +303,96 @@ async function readAllBytes(stream: ReadableStream): Promise<Uint8Array> {
 	return result;
 }
 
-type UndiciBody = UndiciRequest | UndiciResponse;
-
-// Reads a stream body with workerd's chunk rules. A used, locked or empty body
-// goes through undici so its errors and empty results stay unchanged.
 async function bodyBytes(target: UndiciBody): Promise<Uint8Array> {
-	const stream = target.body;
-	if (stream === null || target.bodyUsed || stream.locked) {
-		return new Uint8Array(await target.arrayBuffer());
-	}
-	return readAllBytes(stream);
+	const parts: Uint8Array[] = [];
+	await collectBody(target, parts);
+	return joinParts(parts);
 }
 
 async function bodyArrayBuffer(target: UndiciBody): Promise<ArrayBuffer> {
-	const bytes = await bodyBytes(target);
+	const parts: Uint8Array[] = [];
+	await collectBody(target, parts);
+	const bytes = joinParts(parts);
 	return bytes.buffer instanceof ArrayBuffer && bytes.byteLength === bytes.buffer.byteLength
 		? bytes.buffer
 		: bytes.slice().buffer;
 }
 
 async function bodyText(target: UndiciBody): Promise<string> {
-	return new TextDecoder().decode(await bodyBytes(target));
+	const parts: Uint8Array[] = [];
+	await collectBody(target, parts);
+	return new TextDecoder().decode(joinParts(parts));
+}
+
+// Read defensively: dynamic Workers run on agentOS, whose node:util can differ.
+const MIMETypeClass = typeof nodeUtil.MIMEType === "function" ? nodeUtil.MIMEType : undefined;
+
+function parseMimeTypePart(part: string): nodeUtil.MIMEType | undefined {
+	if (MIMETypeClass === undefined) return undefined;
+	try {
+		return new MIMETypeClass(part);
+	} catch {
+		return undefined;
+	}
+}
+
+// Extracts a MIME type from a Content-Type value that may hold several
+// comma-separated types: the last one that parses wins, `*/*` is skipped, and
+// a repeat of the same essence keeps the earlier charset.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/util/mimetype-legacy.c%2B%2B#L328-L385
+function extractMimeType(input: string): string {
+	let mimeType: nodeUtil.MIMEType | undefined;
+	let start = 0;
+	for (let i = 0; i <= input.length; i++) {
+		if (i < input.length) {
+			const char = input[i];
+			if (char === '"' && (i === 0 || input[i - 1] !== "\\")) {
+				// Skip to the end of the quoted section.
+				while (++i < input.length && (input[i] !== '"' || input[i - 1] === "\\")) {}
+				continue;
+			}
+			if (char !== "," || (i > 0 && input[i - 1] === "\\")) continue;
+		}
+		const parsed = parseMimeTypePart(input.slice(start, i));
+		start = i + 1;
+		if (parsed === undefined || parsed.essence === "*/*") continue;
+		const charset = mimeType?.params.get("charset");
+		if (
+			mimeType?.essence === parsed.essence &&
+			parsed.params.get("charset") === null &&
+			typeof charset === "string"
+		) {
+			parsed.params.set("charset", charset);
+		}
+		mimeType = parsed;
+	}
+	return mimeType === undefined ? "" : String(mimeType);
+}
+
+// The Blob type is the body's Content-Type, normalized as a WHATWG MIME type,
+// or empty when none parses.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/http.c%2B%2B#L281-L298
+function blobType(contentType: string | null): string {
+	if (contentType === null) return "";
+	if (MIMETypeClass === undefined) return contentType;
+	return extractMimeType(contentType);
+}
+
+async function bodyBlob(target: UndiciBody): Promise<Blob> {
+	const parts: Uint8Array[] = [];
+	await collectBody(target, parts);
+	return new NodeBlob(parts, { type: blobType(target.headers.get("content-type")) });
 }
 
 // Workerd turns an iterable body into a stream that awaits each value, as
 // async-from-sync iteration does, and forwards cancel() to return().
 // https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/api/tests/ts-webstreams-test.js#L218-L345
+// A string value stays a string chunk, which a body read in JavaScript rejects
+// and a body sent on encodes, as for a stream body. `toChunk` converts each
+// value for a consumer that takes only bytes.
 function iterableBodyStream(
 	iterator: Iterator<unknown> | AsyncIterator<unknown>,
+	toChunk: (value: unknown) => Uint8Array | string = iterableBodyChunk,
 ): ReadableStream<Uint8Array> {
 	return new ReadableStream<Uint8Array>(
 		{
@@ -281,8 +402,8 @@ function iterableBodyStream(
 					Reflect.apply(controllerClose, controller, []);
 					return;
 				}
-				const bytes = copyBodyChunk(await result.value);
-				if (bytes.byteLength > 0) Reflect.apply(controllerEnqueue, controller, [bytes]);
+				const chunk = toChunk(await result.value);
+				if (chunk.length > 0) Reflect.apply(controllerEnqueue, controller, [chunk]);
 			},
 			async cancel(reason: unknown) {
 				await iterator.return?.(reason);
@@ -290,6 +411,10 @@ function iterableBodyStream(
 		},
 		{ highWaterMark: 0 },
 	);
+}
+
+function iterableBodyChunk(value: unknown): Uint8Array | string {
+	return typeof value === "string" ? value : copyBodyChunk(value);
 }
 
 function objectTag(value: object): string {
@@ -329,7 +454,8 @@ function toUndiciBody(value: BodyInit | null | undefined): UndiciBodyInit {
 		return value;
 	}
 	if (value instanceof URLSearchParams) {
-		return new NodeURLSearchParams(value.toString());
+		// The body is the list's serialization, not a subclass's toString().
+		return new NodeURLSearchParams(URLSearchParams.prototype.toString.call(value));
 	}
 	if (value instanceof NodeBlob) {
 		return value;
@@ -349,6 +475,19 @@ function toUndiciBody(value: BodyInit | null | undefined): UndiciBodyInit {
 	// Undici reads a stream body as is, so the caller's stream is locked
 	// and disturbed exactly when the body is consumed.
 	if (value instanceof ReadableStream) {
+		// A disturbed stream fails first, then a locked one, each with its own
+		// message. Undici reports both as disturbed.
+		// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/http.c%2B%2B#L83-L98
+		if (isDisturbed(value)) {
+			throw new TypeError(
+				"This ReadableStream is disturbed (has already been read from), and cannot be used as a body.",
+			);
+		}
+		if (value.locked) {
+			throw new TypeError(
+				"This ReadableStream is locked to a reader, and cannot be used as a body.",
+			);
+		}
 		return value;
 	}
 	if (isAsyncByteIterable(value)) {
@@ -406,14 +545,11 @@ function copyFormData(value: object): UndiciFormData {
 }
 
 async function bodyFormData(body: UndiciRequest | UndiciResponse): Promise<FormData> {
-	if (body.bodyUsed) {
-		throw new TypeError(
-			"Body has already been used. It can only be used once. Use tee() first if you need to read it twice.",
-		);
-	}
+	if (body.bodyUsed) throw new TypeError(bodyUsedMessage);
 	const contentType = body.headers.get("content-type");
-	const bytes = await bodyBytes(body);
-	return parseFormDataBody(bytes, contentType);
+	const parts: Uint8Array[] = [];
+	await collectBody(body, parts);
+	return parseFormDataBody(joinParts(parts), contentType);
 }
 
 const nullBodyStatuses: ReadonlySet<number> = new Set([204, 205, 304]);
@@ -564,6 +700,15 @@ function requestInput<CfHostMetadata, Cf>(
 	return requestFor(input);
 }
 
+// Workerd deep-clones a cf object the JSON way, so toJSON() runs and values
+// that JSON cannot hold are dropped.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/jsg/util.c%2B%2B#L1082-L1086
+function cloneCf(cf: unknown): unknown {
+	if (cf === undefined) return undefined;
+	const serialized: unknown = JSON.stringify(cf);
+	return typeof serialized === "string" ? JSON.parse(serialized) : undefined;
+}
+
 // Workerd rejects cf.cacheControl combined with cf.cacheTtl or the cache option.
 // https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/api/http.c%2B%2B#L736-L762
 function validateCacheControl(cf: unknown, cache: string | undefined): void {
@@ -612,13 +757,13 @@ export class Request<CfHostMetadata = unknown, Cf = unknown> implements Body {
 					: undefined;
 		if (bodyLength !== undefined) requestBodyLengths.set(this, bodyLength);
 		if (input instanceof Request && init?.signal === undefined) copyDisconnectSignal(input, this);
-		// Workerd deep-clones init.cf and otherwise keeps the input request's cf.
-		// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/api/http.c%2B%2B#L469-L474
+		// Workerd deep-clones init.cf, else the input request's cf.
+		// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/http.c%2B%2B#L465-L470
 		const cf: unknown =
 			init?.cf !== undefined
-				? structuredClone(init.cf)
+				? cloneCf(init.cf)
 				: input instanceof Request
-					? input.cf
+					? cloneCf(input.cf)
 					: undefined;
 		validateCacheControl(cf, init?.cache);
 		// SAFETY: Cf is a caller-declared type parameter for the cf object, and workerd
@@ -632,7 +777,10 @@ export class Request<CfHostMetadata = unknown, Cf = unknown> implements Body {
 			this.url,
 			this.cf === undefined ? undefined : { cf: this.cf },
 		);
+		const body = requestFor(this).body;
 		requests.set(result, requestFor(this).clone());
+		// Undici tees the body with Node.js's internal tee, which skips tee().
+		markTeed(body);
 		if (oneTimeBodyRequests.has(this)) oneTimeBodyRequests.add(result);
 		copyDisconnectSignal(this, result);
 		return result;
@@ -700,7 +848,7 @@ export class Request<CfHostMetadata = unknown, Cf = unknown> implements Body {
 	}
 
 	blob(): Promise<Blob> {
-		return requestFor(this).blob();
+		return bodyBlob(requestFor(this));
 	}
 }
 
@@ -753,6 +901,36 @@ function responseFor(instance: Response): UndiciResponse {
 	return value;
 }
 
+// Without pedantic_wpt, workerd refuses only control characters in a
+// statusText, so it keeps characters above U+00FF that Undici refuses as a
+// ByteString. Orange keeps such a statusText for the getter and gives Undici,
+// and so the response it sends, an empty one, which sends the status's default
+// reason phrase.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/http.c%2B%2B#L989-L1013
+const wideStatusTexts = new WeakMap<Response, string>();
+
+function wideStatusText(statusText: unknown): string | undefined {
+	if (typeof statusText !== "string") return undefined;
+	for (let index = 0; index < statusText.length; index++) {
+		if (statusText.charCodeAt(index) > 0xff) {
+			validateStatusText(statusText);
+			return statusText;
+		}
+	}
+	return undefined;
+}
+
+/**
+ * The reason phrase to write on the wire for `response`: its statusText, with
+ * one above U+00FF sent as its UTF-8 bytes, as workerd sends it.
+ */
+export function wireStatusText(response: object): string {
+	const wide = response instanceof Response ? wideStatusTexts.get(response) : undefined;
+	if (wide !== undefined) return Buffer.from(wide, "utf8").toString("latin1");
+	const statusText: unknown = Reflect.get(response, "statusText");
+	return typeof statusText === "string" ? statusText : "";
+}
+
 function responseInit(init?: ResponseInit): UndiciResponseInit | undefined {
 	if (init === undefined) {
 		return undefined;
@@ -763,7 +941,7 @@ function responseInit(init?: ResponseInit): UndiciResponseInit | undefined {
 	return {
 		headers: headersToUndici(init.headers),
 		status: init.status,
-		statusText: init.statusText,
+		statusText: wideStatusText(init.statusText) === undefined ? init.statusText : "",
 	};
 }
 
@@ -802,7 +980,7 @@ function createWebSocketResponse(
 	}
 	validateStatusText(init.statusText);
 	webSocketResponses.set(response, {
-		statusText: init.statusText ?? "Switching Protocols",
+		statusText: init.statusText ?? "",
 		webSocket,
 	});
 	return new UndiciResponse(null, {
@@ -856,7 +1034,7 @@ export async function fetch<Cf = unknown>(
 		// through a stream that converts its chunks.
 		if (oneTimeBodyRequests.has(request) && body !== null) {
 			outgoing = new UndiciRequest(outgoing, {
-				body: iterableBodyStream(Reflect.apply(readableStreamValues, body, [])),
+				body: iterableBodyStream(Reflect.apply(readableStreamValues, body, []), copyBodyChunk),
 				duplex: "half",
 			});
 		}
@@ -882,8 +1060,21 @@ function redirectStatus(
 	throw new RangeError(`Invalid redirect status: ${status}`);
 }
 
+// Gives a Response its cf the way the class field does: an own, writable,
+// enumerable, configurable data property.
+function setResponseCf(response: Response, cf: unknown): void {
+	Object.defineProperty(response, "cf", {
+		configurable: true,
+		enumerable: true,
+		value: cf,
+		writable: true,
+	});
+}
+
 export class Response implements Body {
-	readonly cf: undefined;
+	// Workerd deep-clones init.cf, or the cf of a Response passed as the init.
+	// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/http.c%2B%2B#L1080-L1102
+	readonly cf: unknown;
 	readonly webSocket: WebSocket | null;
 
 	constructor(body?: BodyInit | null, init?: ResponseInit) {
@@ -913,10 +1104,12 @@ export class Response implements Body {
 					responseInit(init),
 				),
 			);
+			const wide = wideStatusText(init?.statusText);
+			if (wide !== undefined) wideStatusTexts.set(this, wide);
 			this.webSocket = null;
 		}
 		if (manualBodyEncoding) manualBodyEncodings.add(this);
-		this.cf = undefined;
+		this.cf = cloneCf(init?.cf);
 	}
 
 	static error(): Response {
@@ -940,6 +1133,9 @@ export class Response implements Body {
 		const response = responseFromUndici(
 			UndiciResponse.json(value, responseInit(init)),
 		);
+		setResponseCf(response, cloneCf(maybeInit?.cf));
+		const wide = wideStatusText(init?.statusText);
+		if (wide !== undefined) wideStatusTexts.set(response, wide);
 		if (manualBodyEncoding) manualBodyEncodings.add(response);
 		return response;
 	}
@@ -948,7 +1144,13 @@ export class Response implements Body {
 		if (webSocketResponses.has(this)) {
 			throw new TypeError("Cannot clone a response to a WebSocket handshake.");
 		}
+		const body = responseFor(this).body;
 		const clone = responseFromUndici(responseFor(this).clone());
+		// Undici tees the body with Node.js's internal tee, which skips tee().
+		markTeed(body);
+		setResponseCf(clone, cloneCf(this.cf));
+		const wide = wideStatusTexts.get(this);
+		if (wide !== undefined) wideStatusTexts.set(clone, wide);
 		const urls = responseUrlLists.get(this);
 		if (urls !== undefined) responseUrlLists.set(clone, urls);
 		return clone;
@@ -959,7 +1161,11 @@ export class Response implements Body {
 	}
 
 	get statusText(): string {
-		return webSocketResponses.get(this)?.statusText ?? responseFor(this).statusText;
+		return (
+			wideStatusTexts.get(this) ??
+			webSocketResponses.get(this)?.statusText ??
+			responseFor(this).statusText
+		);
 	}
 
 	get headers(): Headers {
@@ -1012,7 +1218,7 @@ export class Response implements Body {
 	}
 
 	blob(): Promise<Blob> {
-		return responseFor(this).blob();
+		return bodyBlob(responseFor(this));
 	}
 }
 

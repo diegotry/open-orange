@@ -31,6 +31,7 @@ export {
 	type DurableObjectLocationHint,
 	type DurableObjectNamespace,
 	type DurableObjectNamespaceGetDurableObjectOptions,
+	type DurableObjectRetryOptions,
 	type DurableObjectRoutingMode,
 	type DurableObjectStub,
 	type DurableObjectStubDescriptor,

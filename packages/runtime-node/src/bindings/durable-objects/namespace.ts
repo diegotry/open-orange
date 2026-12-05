@@ -33,8 +33,15 @@ export type DurableObjectLocationHint =
 
 export type DurableObjectRoutingMode = "primary-only";
 
+export interface DurableObjectRetryOptions {
+	maxRetries?: number;
+	timeoutMs?: number;
+}
+
 export interface DurableObjectNamespaceGetDurableObjectOptions {
 	locationHint?: DurableObjectLocationHint;
+	// Accepted and ignored: a call through the stub is never retried.
+	retry?: DurableObjectRetryOptions;
 	routingMode?: DurableObjectRoutingMode;
 }
 

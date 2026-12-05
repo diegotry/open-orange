@@ -1,14 +1,14 @@
 {
 	"upstream": {
 		"repository": "https://github.com/cloudflare/workerd.git",
-		"tag": "v1.20260903.1",
-		"commit": "b73ce3ae105c35bafaaad864095079524573a465"
+		"tag": "v1.20261127.1",
+		"commit": "9eeb52b0c7f86c7020508db45072ad6e8dd7320d"
 	},
 	"files": {
 		"do-alarm-test.wd-test": [
 			{
 				"path": "src/workerd/io/actor-cache-test.c++",
-				"blob": "d391bc0035e02493912617690bc5115eac23a684",
+				"blob": "913a6c8e3181c13484275c3b2a2f71b47aee8bdf",
 				"tests": [
 					"ActorCache alarm get/put",
 					"ActorCache deleteAll() with deleteAlarm deletes alarm after deleteAll succeeds",
@@ -20,7 +20,7 @@
 			},
 			{
 				"path": "src/workerd/io/actor-sqlite-test.c++",
-				"blob": "db3f02c9021e159e67c98563bdad826f170f3fa6",
+				"blob": "808909d138b8922f18ee4a3c84902b6e2a7f01b2",
 				"tests": [
 					"initial alarm value is unset",
 					"can set and get alarm",
@@ -56,7 +56,7 @@
 			},
 			{
 				"path": "src/workerd/server/alarm-scheduler-test.c++",
-				"blob": "7a51f08ed31bf3b2ece8ea1c500eb450d4877c17",
+				"blob": "af62857c5b6e41d492b7451cd6034db411ca0967",
 				"tests": [
 					"AlarmScheduler restores the persisted actor_name onto the ActorKey when an alarm fires",
 					"AlarmScheduler abandons an alarm when ctx.abort() sets retryAlarm to false",
@@ -67,7 +67,7 @@
 		"do-id-test.wd-test": [
 			{
 				"path": "src/workerd/server/actor-id-impl-test.c++",
-				"blob": "6d1d5e7e83c0393683818dcb7b688f29eef1860d",
+				"blob": "4d1ce0c572301f86ee912bf1c23b404b9979fbbd",
 				"tests": [
 					"ActorIdImpl equals test",
 					"ActorIdImplFactory idFromString test"
@@ -77,7 +77,7 @@
 		"do-input-gate-test.wd-test": [
 			{
 				"path": "src/workerd/io/io-gate-test.c++",
-				"blob": "4bc00db635c2328738f4f5a9e71623c2784f8238",
+				"blob": "e49239ac2ace38c3acfcde0b9ef9605bc82a1581",
 				"tests": [
 					"InputGate basics",
 					"InputGate critical section",
@@ -90,7 +90,7 @@
 		"do-sql-test.wd-test": [
 			{
 				"path": "src/workerd/util/sqlite-test.c++",
-				"blob": "d0c4e209911d30c6a7d78a6efa0e168b4ff02c94",
+				"blob": "cad00fa672c24f1e8df13d9a612ae34ef2f10fbf",
 				"tests": [
 					"SQLite Regulator",
 					"SQLite read row counters (basic)",
@@ -114,7 +114,7 @@
 		"do-storage-test.wd-test": [
 			{
 				"path": "src/workerd/io/actor-cache-test.c++",
-				"blob": "d391bc0035e02493912617690bc5115eac23a684",
+				"blob": "913a6c8e3181c13484275c3b2a2f71b47aee8bdf",
 				"tests": [
 					"ActorCache single-key basics",
 					"ActorCache multi-key basics",
@@ -180,7 +180,7 @@
 			},
 			{
 				"path": "src/workerd/io/actor-sqlite-test.c++",
-				"blob": "db3f02c9021e159e67c98563bdad826f170f3fa6",
+				"blob": "808909d138b8922f18ee4a3c84902b6e2a7f01b2",
 				"tests": [
 					"check put multiple wraps operations in a transaction",
 					"check put multiple wraps operations in a transaction and rollback on error",
@@ -189,7 +189,7 @@
 			},
 			{
 				"path": "src/workerd/util/sqlite-kv-test.c++",
-				"blob": "0d60038868a0cab4a7f4c01684e7efad5000b7b7",
+				"blob": "b092050ca53643117fc8648b6b643b1b2fd66c1a",
 				"tests": [
 					"SQLite-KV",
 					"SQLite-KV multi-put",
@@ -200,7 +200,7 @@
 		"do-websocket-hibernation-test.wd-test": [
 			{
 				"path": "src/workerd/io/hibernation-manager-test.c++",
-				"blob": "56ca25a368425f7d3dc0e51a4c2a1273fd210975",
+				"blob": "40bdbfb8aa33b93a0c82db278ed0efc0bc6ab654",
 				"tests": [
 					"HibernationManager: eyeball close dispatches webSocketClose to worker",
 					"HibernationManager: delivering one event leaves other hibernated WebSockets registered"
@@ -210,7 +210,7 @@
 		"do-websocket-test.wd-test": [
 			{
 				"path": "src/workerd/io/hibernation-manager-test.c++",
-				"blob": "56ca25a368425f7d3dc0e51a4c2a1273fd210975",
+				"blob": "40bdbfb8aa33b93a0c82db278ed0efc0bc6ab654",
 				"tests": [
 					"HibernationManager: smoke (create, accept, query)",
 					"HibernationManager: DO sends string message to eyeball",

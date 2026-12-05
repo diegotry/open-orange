@@ -21,6 +21,13 @@ export function setTimeout(callback: Function, delay?: number, ...args: unknown[
 	return startTimerFor(setTimeout, false, callback, delay ?? 1, args);
 }
 
+// util.promisify(setTimeout) returns node:timers/promises' setTimeout.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/node/internal/internal_timers_promises.ts#L131-L132
+Object.defineProperty(setTimeout, Symbol.for("nodejs.util.promisify.custom"), {
+	configurable: true,
+	value: promises.setTimeout,
+});
+
 export function setInterval(callback: Function, repeat?: number, ...args: unknown[]): Timeout {
 	validateFunction(callback, "callback");
 	return startTimerFor(setInterval, true, callback, repeat ?? 1, args);

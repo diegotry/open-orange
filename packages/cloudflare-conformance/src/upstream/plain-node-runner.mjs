@@ -9,11 +9,38 @@ import {
 	readFileSync,
 	rmSync,
 } from "node:fs";
+import { register } from "node:module";
 import { pathToFileURL } from "node:url";
 
-const { main, env, tests, testTimeoutMs, out, resetDirectory } = JSON.parse(
+const { cloudflareStubs, main, env, tests, testTimeoutMs, out, resetDirectory } = JSON.parse(
 	readFileSync(process.argv[2], "utf8"),
 );
+
+// Plain Node.js has no cloudflare: modules. Each one the tests import resolves to a stub with the
+// imported names. While the test module loads, a stub answers with another inert stub, so a module
+// that calls one at its top level, such as `export default httpServerHandler(...)`, still loads.
+// Once tests run, each name throws when a test calls, constructs or reads it, so only the tests that
+// use a Cloudflare API fail here.
+const stubHooks = `
+const stubs = new Map();
+export function initialize(data) { for (const [specifier, names] of Object.entries(data)) stubs.set(specifier, names); }
+export function resolve(specifier, context, next) {
+	if (stubs.has(specifier)) return { shortCircuit: true, url: "plain-node-stub:" + specifier };
+	return next(specifier, context);
+}
+export function load(url, context, next) {
+	if (!url.startsWith("plain-node-stub:")) return next(url, context);
+	const specifier = url.slice("plain-node-stub:".length);
+	const lines = ["const fail = (name) => { const message = " + JSON.stringify(specifier) + " + ' ' + name + ' is not available on plain Node.js'; const loading = () => globalThis[Symbol.for('plain-node.loading')] === true; const use = () => { if (!loading()) throw new Error(message); return fail(name); }; return new Proxy(function () {}, { apply: use, construct: use, get(target, key) { if (key === 'then') return undefined; return use(); } }); };"];
+	for (const name of stubs.get(specifier)) {
+		lines.push(name === "default" ? "export default fail('default');" : "export const " + name + " = fail(" + JSON.stringify(name) + ");");
+	}
+	return { format: "module", shortCircuit: true, source: lines.join("\\n") };
+}
+`;
+if (Object.keys(cloudflareStubs ?? {}).length > 0) {
+	register(`data:text/javascript,${encodeURIComponent(stubHooks)}`, { data: cloudflareStubs });
+}
 
 // Empties the scratch /tmp before each test. `rmSync` does not follow symlinks. A test can chmod the
 // directory to 0o000, so only that one directory gets its mode back, never recursively.
@@ -42,10 +69,15 @@ process.on("unhandledRejection", (error) =>
 );
 
 let module;
+const loadingFlag = Symbol.for("plain-node.loading");
 try {
+	globalThis[loadingFlag] = true;
 	module = await import(pathToFileURL(main).href);
+	globalThis[loadingFlag] = false;
 } catch (error) {
-	// Plain Node.js has no cloudflare: modules, so such a test says nothing about Node.js.
+	globalThis[loadingFlag] = false;
+	// A cloudflare: module that the stubs do not cover, such as a dynamic import, says nothing about
+	// Node.js.
 	const notRun = /Received protocol 'cloudflare:'/.test(describe(error));
 	for (const test of tests) {
 		report({

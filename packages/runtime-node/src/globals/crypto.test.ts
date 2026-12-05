@@ -20,7 +20,7 @@ test("streams supported digests and counts input bytes", async () => {
 	await writer.write(new TextEncoder().encode("open"));
 	await writer.write(new TextEncoder().encode("orange"));
 	await writer.close();
-	assert.equal(stream.bytesWritten, 10);
+	assert.equal(stream.bytesWritten, 10n);
 	assert.equal(
 		Buffer.from(await stream.digest).toString("hex"),
 		createHash("sha256").update("openorange").digest("hex"),

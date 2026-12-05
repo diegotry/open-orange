@@ -27,10 +27,16 @@
 // OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
 // USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-import { clearImmediate as hostClearImmediate, setImmediate as hostSetImmediate } from "node:timers";
+import { setImmediate as hostSetImmediate } from "node:timers/promises";
 
 import { schedulerWaitFor, type SchedulerWaitOptions } from "../../globals/scheduler.js";
-import { clearInterval, clearTimeout, startTimerFor, type Timeout } from "../../globals/timers.js";
+import {
+	clearInterval,
+	clearTimeout,
+	setTimeout as globalSetTimeout,
+	startTimerFor,
+	type Timeout,
+} from "../../globals/timers.js";
 import { AbortError, ERR_INVALID_THIS } from "../node-internal/errors.js";
 import {
 	validateAbortSignal,
@@ -97,36 +103,9 @@ export async function setTimeout<T = void>(
 	return promise;
 }
 
-export async function setImmediate<T = void>(
-	value?: T,
-	options: TimerOptions = {},
-): Promise<T> {
-	validateOptions(options);
-	const { signal } = options;
-	if (signal?.aborted === true) {
-		throw new AbortError(undefined, { cause: signal.reason });
-	}
-
-	const { promise, resolve, reject } = Promise.withResolvers<T>();
-	let onCancel: OnCancelCallback;
-
-	const immediate = hostSetImmediate(() => {
-		resolve(value as T);
-		if (onCancel) {
-			signal?.removeEventListener("abort", onCancel);
-		}
-	});
-
-	if (signal) {
-		onCancel = (): void => {
-			hostClearImmediate(immediate);
-			reject(new AbortError(undefined, { cause: signal.reason }));
-		};
-		signal.addEventListener("abort", onCancel, { once: true });
-	}
-
-	return promise;
-}
+// OpenOrange: immediates are the host's, so this is the host's promisified setImmediate, which
+// util.promisify(setImmediate) returns.
+export const setImmediate = hostSetImmediate;
 
 export async function* setInterval<T = void>(
 	delay?: number,
@@ -201,6 +180,14 @@ class Scheduler {
 }
 
 export const scheduler = new Scheduler();
+
+// util.promisify(setTimeout) returns this module's setTimeout. OpenOrange: the global setTimeout is
+// a function of its own, so it gets the property too, as enable_nodejs_global_timers shares one.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/node/internal/internal_timers_promises.ts#L131-L132
+Object.defineProperty(globalSetTimeout, Symbol.for("nodejs.util.promisify.custom"), {
+	configurable: true,
+	value: setTimeout,
+});
 
 export default {
 	scheduler,

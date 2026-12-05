@@ -140,6 +140,7 @@ async function executeServeCommand(
 			port,
 			projectRoot: config.projectRoot,
 			...(config.requestSignalPassthrough ? { requestSignalPassthrough: true } : {}),
+			...(config.noTemporal ? { noTemporal: true } : {}),
 		trustForwardedProto: true,
 			queueConsumers: config.queueConsumers,
 			tailConsumers: config.tailConsumers,

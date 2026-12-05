@@ -2,11 +2,11 @@
 	"version": 1,
 	"commands": {
 		"dev": {
-			"helpHash": "c4617da6ee1980dcb4ec2b7c8cf5475df8f1615a298ddcf4d78f493cf6138ea3",
+			"helpHash": "8eb282c143e8b400565c7796fe08d5511a371974defb19711c2f6213b079549c",
 			"status": "partial"
 		},
 		"types": {
-			"helpHash": "a3df4f28e1c95d3f7567b9c5861962461cfd62222e71a0d699b478a13d875968",
+			"helpHash": "a45707657c0f3840c594b8a81bdeacd9229b91b20782486a0650a4546892d3b7",
 			"status": "partial"
 		}
 	},
@@ -102,7 +102,7 @@
 				{
 					"kind": "class",
 					"name": "CompressionStream",
-					"signatureHashes": ["366a153af4f95e897764e21c91a5426c3ff21d522f848f9201be98aea20fcd31"]
+					"signatureHashes": ["758201e6aa3a813e4a7196a9df8026cd195e148d9b24f1a8325d4492e91acfc9"]
 				}
 			]
 		},
@@ -150,9 +150,9 @@
 			"status": "partial",
 			"declarations": [
 				{
-					"kind": "class",
+					"kind": "var",
 					"name": "DOMException",
-					"signatureHashes": ["a1793405fbd1fd6e32f70f10c0ff664a04a41df8bf8e9044a68a9e219e219460"]
+					"signatureHashes": ["3ccb369d806f6a1bda2aa9fd00f444daa2c2477513b01fcd7986c6264c8f4b27"]
 				}
 			]
 		},
@@ -162,7 +162,7 @@
 				{
 					"kind": "class",
 					"name": "DecompressionStream",
-					"signatureHashes": ["4c928aa50c5180242057be94d2b3bda9f60a4a19bd80f6aa052b732958871f4f"]
+					"signatureHashes": ["a245cf2906f126aa1c7ee6ef85a14fecb703eaf0e3996d2a7b7bd7b630859cda"]
 				}
 			]
 		},
@@ -292,7 +292,7 @@
 				{
 					"kind": "class",
 					"name": "MessagePort",
-					"signatureHashes": ["7f9eb984c3c3b2e2feb9b7a6f03ac767468c0d29eca7517574886bc0cf1db52a"]
+					"signatureHashes": ["227fda2e77497d4d444b2fa9bdaac3e1f9032394dc2015cc03f1a4d0ff5abe79"]
 				}
 			]
 		},
@@ -422,7 +422,7 @@
 				{
 					"kind": "class",
 					"name": "TextDecoder",
-					"signatureHashes": ["8fc7280259359503802d17cfdbdb639195e14d1bc7d963005e7a08b4f099946c"]
+					"signatureHashes": ["8d647560b7d3cee20fc0c3bbe769be28b4bf7f757975ab5e9dab165a29eb2f3f"]
 				}
 			]
 		},
@@ -482,7 +482,7 @@
 				{
 					"kind": "class",
 					"name": "URL",
-					"signatureHashes": ["37b34154272307bcd5958a5b01793e1de5f24d00b5648f9a8431d144ede049a5"]
+					"signatureHashes": ["9b0fcc98d3c210f92212f7e00d7dbfd8eb4c7cc62a752b979438dd71b1a4df03"]
 				}
 			]
 		},
@@ -492,7 +492,7 @@
 				{
 					"kind": "class",
 					"name": "URLPattern",
-					"signatureHashes": ["10a07c717e7071cd78e936661763279cca0e393ab4756281a456dda028200a08"]
+					"signatureHashes": ["3ab8afdfa28f944c0931b5a01c7f547915a726a71ffddc152e25632f2b006f7e"]
 				}
 			]
 		},
@@ -502,7 +502,7 @@
 				{
 					"kind": "class",
 					"name": "URLSearchParams",
-					"signatureHashes": ["a0db120bb006de3d4303aaf84c6f3cf71d5687e612a4f2106b5f4aebc99f902d"]
+					"signatureHashes": ["031311f9b6587dd949d7890ba081967c3cfe241b09c1987caef34c287527f952"]
 				}
 			]
 		},
@@ -889,7 +889,7 @@
 				{
 					"kind": "interface",
 					"name": "ExecutionContext",
-					"signatureHashes": ["136054a11291ac4791eed3f6ebb8683c6644423025e3773cbc9412ae228170d5"]
+					"signatureHashes": ["e45c4cfbdd8ce4f178fd364bbe7a6dcc30b1088865449291fdf007ad13162402"]
 				}
 			]
 		},
@@ -899,7 +899,7 @@
 				{
 					"kind": "interface",
 					"name": "ExecutionContext",
-					"signatureHashes": ["136054a11291ac4791eed3f6ebb8683c6644423025e3773cbc9412ae228170d5"]
+					"signatureHashes": ["e45c4cfbdd8ce4f178fd364bbe7a6dcc30b1088865449291fdf007ad13162402"]
 				}
 			]
 		}

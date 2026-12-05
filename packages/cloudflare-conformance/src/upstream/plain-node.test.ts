@@ -71,13 +71,23 @@ export const after = { async test() { await new Promise((resolve) => setTimeout(
 	});
 });
 
-test("plain Node.js does not judge a test that imports a cloudflare: module", async () => {
+test("in a file that imports a cloudflare: module, only the tests that use it fail on plain Node.js", async () => {
 	const outcomes = await run(
-		`import { env } from "cloudflare:workers";\nexport const a = { test() {} };`,
-		["a"],
+		`import { connectHandler, httpServerHandler } from "cloudflare:node";
+import DefaultExport, { env as workerEnv } from "cloudflare:workers";
+export default httpServerHandler({ port: 8080 });
+export const usesNodeOnly = { test() { if (Buffer.from("a").length !== 1) throw new Error("no Buffer"); } };
+export const callsCloudflare = { test() { connectHandler({ port: 1 }); } };
+export const readsCloudflare = { test() { return workerEnv.NAME; } };
+export const constructsDefault = { test() { new DefaultExport(); } };
+`,
+		["usesNodeOnly", "callsCloudflare", "readsCloudflare", "constructsDefault"],
 	);
 
-	assert.equal(outcomes.a?.status, "not-run");
+	assert.equal(outcomes.usesNodeOnly?.status, "pass");
+	assert.equal(outcomes.callsCloudflare?.status, "fail");
+	assert.equal(outcomes.readsCloudflare?.status, "fail");
+	assert.equal(outcomes.constructsDefault?.status, "fail");
 });
 
 test("a /tmp-remapped test writes only in its scratch directory, which is empty again for the next test", async () => {

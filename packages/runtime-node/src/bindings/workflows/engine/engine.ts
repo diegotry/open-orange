@@ -78,7 +78,6 @@ import type {
 	WorkflowStep,
 } from "./cloudflare-types";
 
-// OPEN-ORANGE PATCH: no Miniflare loopback. Orange keeps the engine's storage in the actor.
 interface Env {
 	ENGINE: DurableObjectNamespace<Engine>;
 	USER_WORKFLOW: WorkflowEntrypoint;

@@ -3,79 +3,16 @@ import {
 	timingSafeEqual as nodeTimingSafeEqual,
 } from "node:crypto";
 
-import { WritableStream } from "./native.js";
+import { DigestStream } from "./digest-stream.js";
 
 const nodeWebCrypto = globalThis.crypto;
 
-export interface DigestStreamOptions {
-	toWellFormed?: boolean;
-}
-
-export interface SubtleCryptoHashAlgorithm {
-	name: string;
-}
-
-function digestAlgorithm(
-	algorithm: string | SubtleCryptoHashAlgorithm,
-): string {
-	const name = typeof algorithm === "string" ? algorithm : algorithm.name;
-	switch (name.toUpperCase()) {
-		case "SHA-1":
-			return "sha1";
-		case "SHA-256":
-			return "sha256";
-		case "SHA-384":
-			return "sha384";
-		case "SHA-512":
-			return "sha512";
-		default:
-			throw new DOMException(`Unsupported digest algorithm: ${name}`, "NotSupportedError");
-	}
-}
+export { DigestStream, type DigestStreamOptions, type SubtleCryptoHashAlgorithm } from "./digest-stream.js";
 
 function bytes(value: ArrayBuffer | ArrayBufferView): Uint8Array {
 	return value instanceof ArrayBuffer
 		? new Uint8Array(value)
 		: new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-}
-
-interface DigestState {
-	bytesWritten: number;
-}
-
-export class DigestStream extends WritableStream<
-	ArrayBuffer | ArrayBufferView
-> {
-	readonly #state: DigestState;
-	readonly digest: Promise<ArrayBuffer>;
-
-	constructor(
-		algorithm: string | SubtleCryptoHashAlgorithm,
-		_options?: DigestStreamOptions,
-	) {
-		const hash = createHash(digestAlgorithm(algorithm));
-		const completion = Promise.withResolvers<ArrayBuffer>();
-		const state: DigestState = { bytesWritten: 0 };
-		super({
-			abort(reason: unknown) {
-				completion.reject(reason);
-			},
-			close() {
-				completion.resolve(Uint8Array.from(hash.digest()).buffer);
-			},
-			write(chunk: ArrayBuffer | ArrayBufferView) {
-				const view = bytes(chunk);
-				state.bytesWritten += view.byteLength;
-				hash.update(view);
-			},
-		});
-		this.#state = state;
-		this.digest = completion.promise;
-	}
-
-	get bytesWritten(): number | bigint {
-		return this.#state.bytesWritten;
-	}
 }
 
 function timingSafeEqual(
@@ -310,6 +247,68 @@ function markLegacyEd25519(key: unknown): void {
 	});
 }
 
+// workerd hashes keyed and derivation algorithms only with its fixed-length
+// digests, so naming an extendable-output function as a `hash` is an
+// unrecognized digest. Node.js instead asks for the XOF's outputLength and
+// throws a TypeError. A hash dictionary already fails the same way on both.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/crypto/impl.c%2B%2B#L205-L223
+const xofNames = new Set(["CSHAKE128", "CSHAKE256", "TURBOSHAKE128", "TURBOSHAKE256"]);
+
+function rejectXofHash(algorithm: MemberSnapshot): void {
+	const hash = algorithm.get("hash");
+	if (typeof hash === "string" && xofNames.has(hash.toUpperCase())) {
+		throw new DOMException(
+			"Unrecognized or unimplemented digest algorithm requested.",
+			"NotSupportedError",
+		);
+	}
+}
+
+// Every algorithm workerd registers, upper-cased. A key operation with one of
+// them that is not the key's own algorithm is an InvalidAccessError; Node.js
+// reports NotSupportedError when the name is not one of the operation's.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/crypto/crypto.c%2B%2B#L287-L302
+const registeredAlgorithms = new Set([
+	"AES-CTR",
+	"AES-CBC",
+	"AES-GCM",
+	"AES-KW",
+	"CHACHA20-POLY1305",
+	"HMAC",
+	"PBKDF2",
+	"HKDF",
+	"RSASSA-PKCS1-V1_5",
+	"RSA-PSS",
+	"RSA-OAEP",
+	"ECDSA",
+	"ECDH",
+	"NODE-ED25519",
+	"ED25519",
+	"X25519",
+	"RSA-RAW",
+	"ML-DSA-44",
+	"ML-DSA-65",
+	"ML-DSA-87",
+	"ML-KEM-768",
+	"ML-KEM-1024",
+	"MLKEM768-X25519",
+]);
+
+function checkKeyAlgorithm(requested: string | undefined, key: string | undefined): void {
+	if (
+		requested === undefined ||
+		key === undefined ||
+		requested === key ||
+		!registeredAlgorithms.has(requested)
+	) {
+		return;
+	}
+	throw new DOMException(
+		`Requested algorithm "${requested}" does not match this CryptoKey's algorithm "${key}".`,
+		"InvalidAccessError",
+	);
+}
+
 function signingAlgorithm(algorithm: unknown, key: unknown): unknown {
 	const snapshot = new MemberSnapshot(algorithm).readAll(signAlgorithmMembers);
 	const keyAlgorithm =
@@ -319,6 +318,14 @@ function signingAlgorithm(algorithm: unknown, key: unknown): unknown {
 	if (snapshot.name() === legacyEd25519 || keyAlgorithm === legacyEd25519) {
 		return { name: "Ed25519" };
 	}
+	checkKeyAlgorithm(snapshot.name(), keyAlgorithm);
+	rejectXofHash(snapshot);
+	return snapshot.value();
+}
+
+function derivationAlgorithm(algorithm: unknown): unknown {
+	const snapshot = new MemberSnapshot(algorithm).readAll(["name", "hash"]);
+	rejectXofHash(snapshot);
 	return snapshot.value();
 }
 
@@ -408,6 +415,13 @@ function checkAesGcmIv(algorithm: MemberSnapshot): void {
 	) {
 		// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/api/crypto/aes.c++#L211
 		throw new DOMException("AES-GCM IV must not be empty.", "OperationError");
+	}
+	// workerd reads a non-finite tagLength as 0, which is not a valid AES-GCM
+	// tag length. Node.js rejects it while it normalizes the algorithm.
+	// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/crypto/impl.h#L85-L106
+	const tagLength = algorithm.get("tagLength");
+	if (typeof tagLength === "number" && !Number.isFinite(tagLength)) {
+		throw new DOMException("Invalid AES-GCM tag length 0.", "OperationError");
 	}
 }
 
@@ -517,10 +531,19 @@ const nodeImportKey = nodeMethod("importKey");
 const nodeSign = nodeMethod("sign");
 const nodeVerify = nodeMethod("verify");
 const nodeUnwrapKey = nodeMethod("unwrapKey");
+const nodeDeriveBits = nodeMethod("deriveBits");
+const nodeDeriveKey = nodeMethod("deriveKey");
 
 Object.assign(workerSubtle, {
 	// workerd also implements MD5 for compatibility with legacy protocols.
 	async digest(algorithm: unknown, data: ArrayBuffer | ArrayBufferView) {
+		// workerd's algorithm parameter is a string or a dictionary, and Web IDL
+		// converts neither from null or undefined.
+		if (algorithm === null || algorithm === undefined) {
+			throw new TypeError(
+				"Failed to execute 'digest' on 'SubtleCrypto': parameter 1 is not of type 'string or HashAlgorithm'.",
+			);
+		}
 		const snapshot = new MemberSnapshot(algorithm);
 		if (snapshot.name() === "MD5") {
 			return Uint8Array.from(createHash("md5").update(bytes(data)).digest())
@@ -561,6 +584,7 @@ Object.assign(workerSubtle, {
 			return pair;
 		}
 		checkRsaGeneration(snapshot);
+		rejectXofHash(snapshot);
 		return nodeGenerateKey(snapshot.value(), extractable, usages);
 	},
 	async importKey(
@@ -585,6 +609,7 @@ Object.assign(workerSubtle, {
 			return key;
 		}
 		checkAesRawKeyLength(format, keyData, snapshot, usages);
+		rejectXofHash(snapshot);
 		let data = keyData;
 		if (format === "jwk") {
 			const jwk = new MemberSnapshot(keyData);
@@ -592,6 +617,24 @@ Object.assign(workerSubtle, {
 			data = jwk.value();
 		}
 		return nodeImportKey(format, data, snapshot.value(), extractable, usages);
+	},
+	async deriveBits(algorithm: unknown, baseKey: unknown, length: unknown) {
+		return nodeDeriveBits(derivationAlgorithm(algorithm), baseKey, length);
+	},
+	async deriveKey(
+		algorithm: unknown,
+		baseKey: unknown,
+		derivedKeyAlgorithm: unknown,
+		extractable: unknown,
+		usages: unknown,
+	) {
+		return nodeDeriveKey(
+			derivationAlgorithm(algorithm),
+			baseKey,
+			derivedKeyAlgorithm,
+			extractable,
+			usages,
+		);
 	},
 	async sign(algorithm: unknown, key: unknown, data: unknown) {
 		return nodeSign(signingAlgorithm(algorithm, key), key, data);

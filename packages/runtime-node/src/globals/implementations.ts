@@ -3,6 +3,7 @@ import { FormData as UndiciFormData } from "undici";
 import { atob, btoa } from "./base64.js";
 import { Cache, caches, CacheStorage } from "./cache.js";
 import { Cloudflare } from "./cloudflare.js";
+import { codecStreamGlobals } from "./codec-stream-globals.js";
 import { TextDecoder, TextEncoder } from "./encoding.js";
 import { fetch, Headers, Request, Response } from "./http.js";
 import {
@@ -67,6 +68,7 @@ export type GlobalImplementationStatus = "partial" | "implemented";
 
 const scopeGlobals = {
 	...nodeWebGlobals,
+	...codecStreamGlobals,
 	AbortController,
 	AbortSignal,
 	Blob,

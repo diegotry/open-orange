@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export interface PlainNodeOutcome {
-	/** `not-run` means plain Node.js cannot load the test, because it imports a `cloudflare:` module. */
+	/** `not-run` means plain Node.js cannot load the test, such as a dynamic `cloudflare:` import. */
 	status: "pass" | "fail" | "not-run";
 	error?: string;
 }
@@ -45,6 +45,30 @@ interface RunnerLine {
 	error?: string;
 }
 
+// The names that the test modules import from each `cloudflare:` module. Plain Node.js gets a stub
+// with those exports, each of which throws when a test uses it, so a file that imports a Cloudflare
+// API still loads, and only the tests that use the API fail there as workerd-only.
+const cloudflareImport =
+	/import\s+(?:([\w$]+)\s*,?\s*)?(?:\{([^}]*)\}|\*\s*as\s+[\w$]+)?\s*from\s*["'](cloudflare:[\w-]+)["']/g;
+
+async function cloudflareStubs(directory: string): Promise<Record<string, string[]>> {
+	const stubs: Record<string, Set<string>> = {};
+	for (const entry of await readdir(directory, { recursive: true })) {
+		if (!/\.(c|m)?js$/.test(entry) || entry.includes("node_modules")) continue;
+		const source = await readFile(join(directory, entry), "utf8");
+		for (const [, defaultName, named, specifier] of source.matchAll(cloudflareImport)) {
+			if (specifier === undefined) continue;
+			const names = (stubs[specifier] ??= new Set());
+			if (defaultName !== undefined) names.add("default");
+			for (const part of (named ?? "").split(",")) {
+				const imported = part.trim().split(/\s+as\s+/)[0]?.trim();
+				if (imported !== undefined && imported !== "" && imported !== "type") names.add(imported);
+			}
+		}
+	}
+	return Object.fromEntries(Object.entries(stubs).map(([specifier, names]) => [specifier, [...names]]));
+}
+
 async function runOnce(
 	options: RunOnPlainNodeOptions,
 	tests: readonly string[],
@@ -57,6 +81,7 @@ async function runOnce(
 	await writeFile(
 		requestPath,
 		JSON.stringify({
+			cloudflareStubs: await cloudflareStubs(options.directory),
 			main: join(options.directory, options.main),
 			env: options.env,
 			tests,

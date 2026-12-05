@@ -4,6 +4,6 @@
 	"type": "module",
 	"devDependencies": {
 		"open-orange": "workspace:*",
-		"wrangler": "4.129.0"
+		"wrangler": "4.169.1"
 	}
 }

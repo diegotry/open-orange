@@ -114,7 +114,15 @@
 			"decision": "included",
 			"members": {
 				"property:locationHint?": "included",
+				"property:retry?": "included",
 				"property:routingMode?": "included"
+			}
+		},
+		"global:DurableObjectRetryOptions": {
+			"decision": "included",
+			"members": {
+				"property:maxRetries?": "included",
+				"property:timeoutMs?": "included"
 			}
 		},
 		"global:DurableObjectNamespaceNewUniqueIdOptions": {
@@ -230,6 +238,7 @@
 				"getter:rowsRead": "included",
 				"getter:rowsWritten": "included",
 				"method:[Symbol.iterator]": "included",
+				"method:close": "included",
 				"method:next": "included",
 				"method:one": "included",
 				"method:raw": "included",

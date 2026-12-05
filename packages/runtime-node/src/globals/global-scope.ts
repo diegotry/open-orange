@@ -1,3 +1,5 @@
+import type { InspectOptionsStylized } from "node:util";
+
 import {
 	beginEventDispatch,
 	endEventDispatch,
@@ -6,8 +8,15 @@ import {
 	type EventInit,
 } from "./event.js";
 import { NodeEventTarget, type NodeEventTargetValue as EventTargetValue } from "./node-web.js";
+import {
+	illegalInvocationMessage,
+	inspectRuntimeClass,
+	isRuntimeClassInstance,
+	markAsResourceType,
+} from "./runtime-class.js";
 
 const nodeConsole = globalThis.console;
+const inspectCustom = Symbol.for("nodejs.util.inspect.custom");
 
 type ListenerValue = Function | object;
 type ListenerOptions = object | boolean;
@@ -180,9 +189,10 @@ function isTrue(value: unknown): boolean {
 	return value === true;
 }
 
-// workerd supports neither capture nor passive listeners and rejects them.
-// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/api/basics.c%2B%2B#L139-L152
-function validateListenerOptions(method: string, options: unknown, add: boolean): void {
+// workerd rejects capture listeners. Passive listeners are supported, and
+// Node's dispatch already ignores preventDefault() inside one.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/basics.c%2B%2B#L201-L216
+function validateListenerOptions(method: string, options: unknown): void {
 	if (typeof options === "boolean") {
 		if (options) throw new TypeError(`${method}(): useCapture must be false.`);
 		return;
@@ -190,9 +200,6 @@ function validateListenerOptions(method: string, options: unknown, add: boolean)
 	if (typeof options !== "object" || options === null) return;
 	if (isTrue(Reflect.get(options, "capture"))) {
 		throw new TypeError(`${method}(): options.capture must be false.`);
-	}
-	if (add && isTrue(Reflect.get(options, "passive"))) {
-		throw new TypeError(`${method}(): options.passive must be false.`);
 	}
 }
 
@@ -206,19 +213,62 @@ function validateListener(listener: unknown): void {
 	);
 }
 
+/**
+ * How a runtime dispatch handles listener exceptions: "report" reports each
+ * one and runs the remaining listeners, "propagate" ends the dispatch at the
+ * first and throws it.
+ */
+export type ExceptionPolicy = "propagate" | "report";
+
 interface DispatchErrors {
 	error?: unknown;
+	readonly policy: ExceptionPolicy;
 	threw: boolean;
 }
 
-let currentDispatchErrors: DispatchErrors | undefined;
+// The events that a runtime dispatch is delivering, keyed so that a nested
+// dispatch of another event keeps its own record.
+const dispatchErrors = new WeakMap<object, DispatchErrors>();
 
-function recordListenerError(error: unknown): void {
-	if (currentDispatchErrors !== undefined && !currentDispatchErrors.threw) {
-		currentDispatchErrors.threw = true;
-		currentDispatchErrors.error = error;
+function recordListenerError(event: unknown, error: unknown): void {
+	const errors =
+		typeof event === "object" && event !== null ? dispatchErrors.get(event) : undefined;
+	if (errors !== undefined && !errors.threw) {
+		errors.threw = true;
+		errors.error = error;
 	}
-	reportError(error);
+	if (errors?.policy !== "propagate") reportError(error);
+}
+
+function dispatchStopped(event: unknown): boolean {
+	if (typeof event !== "object" || event === null) return false;
+	const errors = dispatchErrors.get(event);
+	return errors !== undefined && errors.policy === "propagate" && errors.threw;
+}
+
+// EventTarget.prototype.dispatchEvent as Orange installs it, captured so that
+// runtime dispatches do not call a method that user code replaced.
+let runtimeDispatchEvent: ((this: object, event: unknown) => boolean) | undefined;
+
+// Dispatches an event the runtime fires with workerd's exception policy.
+// Under "report" it returns the first listener exception; under "propagate"
+// it throws it.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/basics.c%2B%2B#L559-L580
+export function dispatchEventWithPolicy(
+	target: { dispatchEvent(event: Event): boolean },
+	event: Event,
+	policy: ExceptionPolicy,
+): { readonly error?: unknown; readonly threw: boolean } {
+	const errors: DispatchErrors = { policy, threw: false };
+	dispatchErrors.set(event, errors);
+	try {
+		if (runtimeDispatchEvent === undefined) target.dispatchEvent(event);
+		else Reflect.apply(runtimeDispatchEvent, target, [event]);
+	} finally {
+		dispatchErrors.delete(event);
+	}
+	if (policy === "propagate" && errors.threw) throw errors.error;
+	return errors;
 }
 
 // Dispatches like workerd's REPORT policy and also returns the first listener
@@ -227,16 +277,8 @@ function recordListenerError(error: unknown): void {
 export function dispatchEventCollectingErrors(
 	target: { dispatchEvent(event: Event): boolean },
 	event: Event,
-): DispatchErrors {
-	const previous = currentDispatchErrors;
-	const errors: DispatchErrors = { threw: false };
-	currentDispatchErrors = errors;
-	try {
-		target.dispatchEvent(event);
-	} finally {
-		currentDispatchErrors = previous;
-	}
-	return errors;
+): { readonly error?: unknown; readonly threw: boolean } {
+	return dispatchEventWithPolicy(target, event, "report");
 }
 
 // workerd reports a throwing listener through reportError() and keeps
@@ -250,16 +292,18 @@ function reportingListener(listener: ListenerValue): ListenerValue {
 		typeof listener === "function"
 			? function (this: unknown, event: Event): unknown {
 					if (skippedEvents.get(wrapped)?.has(event) === true) return undefined;
+					if (dispatchStopped(event)) return undefined;
 					try {
 						return preventDefaultOnTrue(event, Reflect.apply(listener, this, [event]));
 					} catch (error: unknown) {
-						recordListenerError(error);
+						recordListenerError(event, error);
 						return undefined;
 					}
 				}
 			: {
 					handleEvent(event: Event): unknown {
 						if (skippedEvents.get(wrapped)?.has(event) === true) return undefined;
+						if (dispatchStopped(event)) return undefined;
 						try {
 							const handleEvent: unknown = Reflect.get(listener, "handleEvent");
 							if (typeof handleEvent !== "function") {
@@ -270,7 +314,7 @@ function reportingListener(listener: ListenerValue): ListenerValue {
 								Reflect.apply(handleEvent, listener, [event]),
 							);
 						} catch (error: unknown) {
-							recordListenerError(error);
+							recordListenerError(event, error);
 							return undefined;
 						}
 					},
@@ -286,59 +330,189 @@ interface HandlerAttribute {
 
 const handlerAttributes = new WeakMap<object, Map<string, HandlerAttribute>>();
 
-// Defines an `on<type>` event handler attribute with workerd's semantics: the
-// handler keeps the listener position of its first assignment, a non-object
-// clears it, and a non-callable object is kept but never invoked.
-// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/api/basics.c%2B%2B#L249-L310
-export function defineEventHandlerAttribute(prototype: object, type: string): void {
-	const name = `on${type}`;
-	const attributes = (target: object): Map<string, HandlerAttribute> => {
-		let map = handlerAttributes.get(target);
-		if (map === undefined) {
-			map = new Map();
-			handlerAttributes.set(target, map);
+// EventTarget.prototype's listener methods as Orange installs them, captured
+// so that event handler attributes do not call methods user code replaced.
+let runtimeAddEventListener: EventTargetValue["addEventListener"] | undefined;
+let runtimeRemoveEventListener: EventTargetValue["removeEventListener"] | undefined;
+
+/** The value assigned to the `on<type>` event handler attribute of `target`, or null. */
+export function getEventHandlerAttribute(target: object, type: string): unknown {
+	return handlerAttributes.get(target)?.get(type)?.handler ?? null;
+}
+
+// workerd's event handler attribute: the handler keeps the listener position
+// of its first assignment, a non-object clears it, and a non-callable object
+// is kept but never invoked.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/per_isolate/events/event-target-internals.ts#L30-L40
+export function setEventHandlerAttribute(
+	target: EventTargetValue,
+	type: string,
+	handler: unknown,
+	addListener: EventTargetValue["addEventListener"] | undefined = runtimeAddEventListener,
+	removeListener: EventTargetValue["removeEventListener"] | undefined = runtimeRemoveEventListener,
+): void {
+	let map = handlerAttributes.get(target);
+	if (map === undefined) {
+		map = new Map();
+		handlerAttributes.set(target, map);
+	}
+	const existing = map.get(type);
+	if ((typeof handler !== "object" || handler === null) && typeof handler !== "function") {
+		if (existing !== undefined) {
+			map.delete(type);
+			Reflect.apply(removeListener ?? target.removeEventListener, target, [
+				type,
+				existing.listener,
+			]);
 		}
-		return map;
+		return;
+	}
+	if (existing !== undefined) {
+		existing.handler = handler;
+		return;
+	}
+	const attribute: HandlerAttribute = {
+		handler,
+		listener(this: EventTargetValue, event: Event): unknown {
+			const current = attribute.handler;
+			return typeof current === "function" ? Reflect.apply(current, this, [event]) : undefined;
+		},
 	};
-	Object.defineProperty(prototype, name, {
+	map.set(type, attribute);
+	Reflect.apply(addListener ?? target.addEventListener, target, [
+		type,
+		attribute.listener,
+	]);
+}
+
+// Defines an `on<type>` event handler attribute with workerd's semantics.
+// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/api/basics.c%2B%2B#L249-L310
+function isListenerMethod(value: unknown): value is EventTargetValue["addEventListener"] {
+	return typeof value === "function";
+}
+
+function ownListenerMethod(
+	prototype: object,
+	name: "addEventListener" | "removeEventListener",
+): EventTargetValue["addEventListener"] | undefined {
+	const value: unknown = Object.getOwnPropertyDescriptor(prototype, name)?.value;
+	return isListenerMethod(value) ? value : undefined;
+}
+
+export function defineEventHandlerAttribute(prototype: object, type: string): void {
+	// A class such as WebSocket overrides the listener methods, so its handler goes through its own,
+	// read now so that a Worker that later replaces them does not change where the handler goes.
+	// Other classes use EventTarget's runtime methods.
+	const addListener = ownListenerMethod(prototype, "addEventListener");
+	const removeListener = ownListenerMethod(prototype, "removeEventListener");
+	Object.defineProperty(prototype, `on${type}`, {
 		configurable: true,
 		enumerable: true,
 		get(this: object): unknown {
-			return handlerAttributes.get(this)?.get(type)?.handler ?? null;
+			return getEventHandlerAttribute(this, type);
 		},
 		set(this: EventTargetValue, handler: unknown): void {
-			const map = attributes(this);
-			const existing = map.get(type);
-			if ((typeof handler !== "object" || handler === null) && typeof handler !== "function") {
-				if (existing !== undefined) {
-					this.removeEventListener(type, existing.listener);
-					map.delete(type);
-				}
-				return;
-			}
-			if (existing !== undefined) {
-				existing.handler = handler;
-				return;
-			}
-			const attribute: HandlerAttribute = {
+			setEventHandlerAttribute(
+				this,
+				type,
 				handler,
-				listener(this: EventTargetValue, event: Event): unknown {
-					const current = attribute.handler;
-					return typeof current === "function"
-						? Reflect.apply(current, this, [event])
-						: undefined;
-				},
-			};
-			map.set(type, attribute);
-			this.addEventListener(type, attribute.listener);
+				addListener ?? runtimeAddEventListener,
+				removeListener ?? runtimeRemoveEventListener,
+			);
 		},
 	});
 }
 
-// A listener that returns true cancels the event, as in workerd.
-function preventDefaultOnTrue(event: Event, result: unknown): unknown {
+const listenerAddedHooks = new WeakMap<object, (type: string) => void>();
+
+// Calls `hook` with the type of each listener added to `target`, as workerd's
+// listener-count hook lets MessagePort start on its first 'message' listener.
+// It must neither run user code nor throw.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/per_isolate/events/event-target-internals.ts#L19-L28
+export function setListenerAddedHook(target: object, hook: (type: string) => void): void {
+	listenerAddedHooks.set(target, hook);
+}
+
+// Node's EventTarget keeps its listener state in own symbol properties of each
+// instance, while a workerd EventTarget has no own properties. For the
+// prototypes registered here, that state moves to a side table. The accessors go
+// on those prototypes only, so every other EventTarget, such as each request's
+// AbortSignal, keeps Node's plain property writes.
+const hiddenStatePrototypes = new WeakSet<object>();
+const hiddenStates = new WeakMap<object, Map<symbol, unknown>>();
+
+// Set while a registered class runs Node's EventTarget constructor, the only time an instance's
+// state may be created. An object that merely inherits the prototype gets none.
+let constructingHidden = 0;
+
+/** Brackets the `super()` call of a registered class: call before it, then `endHiddenEventTarget()`. */
+export function beginHiddenEventTarget(): void {
+	constructingHidden += 1;
+}
+
+export function endHiddenEventTarget(): void {
+	constructingHidden -= 1;
+}
+
+/** Keeps Node's listener state off instances whose prototype is `prototype`. */
+export function hideEventTargetState(prototype: object): void {
+	hiddenStatePrototypes.add(prototype);
+	installHiddenEventTargetState(prototype);
+}
+
+function isInstanceOf(prototype: object, value: unknown): value is object {
+	return Reflect.apply(Object.prototype.isPrototypeOf, prototype, [value]) === true;
+}
+
+function installHiddenEventTargetState(prototype: object): void {
+	for (const key of Object.getOwnPropertySymbols(new NodeEventTarget())) {
+		Object.defineProperty(prototype, key, {
+			configurable: true,
+			enumerable: false,
+			// Brand-checked like the prototype's other members: only a constructed instance reaches
+			// the state, not an object that inherits the prototype.
+			get(this: unknown): unknown {
+				const state = isInstanceOf(prototype, this) ? hiddenStates.get(this) : undefined;
+				if (state === undefined && constructingHidden === 0) {
+					throw new TypeError(illegalInvocationMessage);
+				}
+				return state?.get(key);
+			},
+			set(this: unknown, value: unknown): void {
+				if (!isInstanceOf(prototype, this)) throw new TypeError(illegalInvocationMessage);
+				let state = hiddenStates.get(this);
+				if (state === undefined) {
+					if (constructingHidden === 0) throw new TypeError(illegalInvocationMessage);
+					if (!hiddenStatePrototypes.has(Object.getPrototypeOf(this))) {
+						// Any other EventTarget keeps the own property an assignment makes. The
+						// descriptor has no prototype, so a field that Worker code adds to
+						// Object.prototype does not change it.
+						const descriptor: PropertyDescriptor = Object.assign(Object.create(null), {
+							configurable: true,
+							enumerable: true,
+							value,
+							writable: true,
+						});
+						Object.defineProperty(this, key, descriptor);
+						return;
+					}
+					state = new Map();
+					hiddenStates.set(this, state);
+				}
+				state.set(key, value);
+			},
+		});
+	}
+}
+
+// A listener that returns true cancels the event, and workerd ignores any other
+// value it returns. Node.js instead catches a returned promise and rethrows its
+// rejection as an uncaught exception, so the wrapper returns nothing: a
+// rejection from an async listener stays unhandled, as on workerd.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/basics.c%2B%2B#L529-L540
+function preventDefaultOnTrue(event: Event, result: unknown): undefined {
 	if (result === true) event.preventDefault();
-	return result;
+	return undefined;
 }
 
 interface AbortAlgorithm {
@@ -405,7 +579,7 @@ export function installGlobalScopeEvents(): void {
 		listener: ListenerValue | null,
 		options?: ListenerOptions,
 	): void {
-		validateListenerOptions("addEventListener", options, true);
+		validateListenerOptions("addEventListener", options);
 		validateListener(listener);
 		const value =
 			listener === null || listener === undefined
@@ -441,9 +615,10 @@ export function installGlobalScopeEvents(): void {
 				target: new WeakRef(this),
 				type,
 			});
-			return;
+		} else {
+			Reflect.apply(nodeAddEventListener, this, [type, value, options]);
 		}
-		Reflect.apply(nodeAddEventListener, this, [type, value, options]);
+		if (value !== null && value !== undefined) listenerAddedHooks.get(this)?.(type);
 	};
 	// workerd also calls a plain `on<type>` property before the listeners.
 	// Event handler attributes such as AbortSignal's onabort are accessors that
@@ -490,13 +665,32 @@ export function installGlobalScopeEvents(): void {
 		listener: ListenerValue | null,
 		options?: ListenerOptions,
 	): void {
-		validateListenerOptions("removeEventListener", options, false);
+		validateListenerOptions("removeEventListener", options);
 		const value =
 			listener === null || listener === undefined
 				? listener
 				: (reportingListeners.get(listener) ?? listener);
 		Reflect.apply(nodeRemoveEventListener, this, [type, value, options]);
 	};
+	runtimeAddEventListener = prototype.addEventListener;
+	runtimeRemoveEventListener = prototype.removeEventListener;
+	runtimeDispatchEvent = prototype.dispatchEvent;
+	// EventTarget is a runtime class in workerd: its subclasses' marks match
+	// its own, and util.inspect() formats their instances from their accessors.
+	// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/per_isolate/runtime-class.ts#L22-L56
+	markAsResourceType(prototype);
+	const nodeInspect: unknown = Reflect.get(prototype, inspectCustom);
+	Object.defineProperty(prototype, inspectCustom, {
+		configurable: true,
+		enumerable: false,
+		writable: true,
+		value(this: object, depth: number, options: InspectOptionsStylized, ...rest: unknown[]): unknown {
+			if (isRuntimeClassInstance(this)) return inspectRuntimeClass(this, depth, options);
+			return typeof nodeInspect === "function"
+				? Reflect.apply(nodeInspect, this, [depth, options, ...rest])
+				: this;
+		},
+	});
 
 	// workerd dispatches unhandled and late-handled rejections as events on the
 	// global scope. The late-handled event carries no reason.

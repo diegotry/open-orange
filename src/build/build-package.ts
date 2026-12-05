@@ -1,6 +1,6 @@
 import { chmod, copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { build, type Plugin } from "esbuild";
 
@@ -10,13 +10,15 @@ import {
 	runtimeModuleEntrypoints,
 } from "./rewrite-module-imports.js";
 
-// Node.js 22 lacks URLPattern. Bundling the small polyfill keeps the runtime
-// modules free of package imports, like the node: built-ins they replace.
-const bundleUrlPatternPolyfill: Plugin = {
-	name: "bundle-urlpattern-polyfill",
+// Node.js 22 lacks URLPattern, and Node.js 24 lacks Temporal. Bundling their
+// polyfills keeps the runtime modules free of package imports, like the node:
+// built-ins they replace. Each import resolves from the file that makes it,
+// as temporal-polyfill's own temporal-utils is not a dependency of Orange.
+const bundleNodePolyfills: Plugin = {
+	name: "bundle-node-polyfills",
 	setup(build) {
-		build.onResolve({ filter: /^urlpattern-polyfill$/ }, () => ({
-			path: fileURLToPath(import.meta.resolve("urlpattern-polyfill")),
+		build.onResolve({ filter: /^(urlpattern-polyfill|temporal-polyfill|temporal-utils)(\/.*)?$/ }, (args) => ({
+			path: createRequire(args.importer).resolve(args.path),
 		}));
 	},
 };
@@ -115,7 +117,7 @@ export async function buildPackage(
 			outdir: join(outputDirectory, "runtime"),
 			packages: "external",
 			platform: "node",
-			plugins: [bundleUrlPatternPolyfill],
+			plugins: [bundleNodePolyfills],
 			splitting: true,
 			target: "node24",
 		}),

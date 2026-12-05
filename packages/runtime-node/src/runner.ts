@@ -132,8 +132,9 @@ import { connectingIp, inboundRequestCf } from "./events/inbound-cf.js";
 import { openOrangeInternalHeaderPrefix } from "./bindings/durable-objects/transport-head.js";
 import { configureCacheStorage } from "./globals/cache.js";
 import { encodeBody, outgoingBodyCoding } from "./globals/content-encoding.js";
-import { bodyChunkBytes, Headers, Request, Response } from "./globals/http.js";
+import { Headers, Request, Response, sentBodyChunkBytes, wireStatusText } from "./globals/http.js";
 import { setRequestSignalPassthrough } from "./internal/request-signal-passthrough.js";
+import { removeTemporal } from "./globals/node-polyfills.js";
 import type { WebSocket } from "./globals/websocket.js";
 import { runRuntimeCloseHooks } from "./internal/close-hooks.js";
 import { takeRivetCredentials } from "./internal/rivet-credentials.js";
@@ -283,8 +284,9 @@ async function writeResponse(
 	workerResponse: Awaited<ReturnType<LoadedWorkerEntrypoint["dispatch"]>>["response"],
 ): Promise<void> {
 	response.statusCode = workerResponse.status;
-	if (workerResponse.statusText.length > 0) {
-		response.statusMessage = workerResponse.statusText;
+	const statusText = wireStatusText(workerResponse);
+	if (statusText.length > 0) {
+		response.statusMessage = statusText;
 	}
 	// An encoded body has a different length, so workerd streams it without one.
 	const coding = outgoingBodyCoding(workerResponse);
@@ -320,7 +322,7 @@ async function writeResponse(
 			const result = await reader.read();
 			if (result.done) break;
 			// Workerd sends any ArrayBuffer or ArrayBufferView chunk of a body.
-			const bytes = bodyChunkBytes(result.value);
+			const bytes = sentBodyChunkBytes(result.value);
 			if (bytes.byteLength === 0) continue;
 			if (!response.write(bytes)) {
 				const writable = await new Promise<boolean>((resolveWritable) => {
@@ -806,6 +808,7 @@ export async function startRuntime(
 	// Reads the proxy variables now, so a malformed one stops startup instead of the first fetch().
 	workerFetchDispatcher();
 	setRequestSignalPassthrough(message.requestSignalPassthrough === true);
+	if (message.noTemporal === true) removeTemporal();
 	const sessionWorkers = new SessionWorkers(message.session);
 	const cronKeyScope = cronActorKeyScope(message.session);
 	// In a shared pool, a fixed-name internal actor carries the name of the Worker that hosts it.

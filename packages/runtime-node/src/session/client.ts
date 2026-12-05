@@ -5,14 +5,18 @@ import type { Duplex } from "node:stream";
 
 import { fetch as undiciFetch } from "undici";
 
+import { runOutsideExecutionContext } from "../context.js";
 import {
 	durableObjectRequestHead,
 	durableObjectTransportRequestHeaders,
 	readDurableObjectResponseHead,
 } from "../bindings/durable-objects/transport-head.js";
-import { createDurableObjectRpcPromise, createLazyDurableObjectRpcProperty } from "../bindings/durable-objects/rpc/promise.js";
-import { callDurableObjectRpc } from "../bindings/durable-objects/rpc/session.js";
-import type { ServiceStubBackend } from "../bindings/service.js";
+import { openCapnWebWebSocketClientSession } from "../bindings/durable-objects/rpc/capnweb.js";
+import { encodeRpcValue } from "../bindings/durable-objects/rpc/codec.js";
+import { isRecord } from "../bindings/unknown-values.js";
+import type { ServiceQueueResult, ServiceScheduledResult, ServiceStubBackend } from "../bindings/service.js";
+import { createStub, type CallOutcome, type Capability } from "../rpc/loopback.js";
+import { callRemote } from "../rpc/remote.js";
 import { Headers, Request, requestBodyLength, Response } from "../globals/http.js";
 import { connectNetworkWebSocket } from "../internal/network-websockets.js";
 import { waitForOutputGate } from "../internal/output-gate.js";
@@ -107,77 +111,77 @@ async function remoteFetch(
 	});
 }
 
-// An RPC call to another Worker's entrypoint. It uses the Durable Object RPC
-// transport, so values, stubs, streams, and errors cross like they do for a
-// Durable Object in another process. Unlike a Durable Object stub, a failed
-// call does not break the service stub.
-function startRemoteCall(
-	options: RemoteServiceOptions,
-	props: unknown,
-	methodName: string,
-	args: readonly unknown[],
-	operation: "call" | "get",
-): object {
-	const abortController = new AbortController();
-	const result = (async () => {
-		await waitForOutputGate();
-		const worker = options.workers.reachable(options.service);
-		if (worker === undefined) throw missingError(options);
-		const base = origin(worker);
-		const headers = callHeaders(options, props);
-		return await callDurableObjectRpc(
-			{ args: [...args], methodName, operation },
-			{
-				connector: {
-					async open(continuation) {
-						const url = new URL(sessionRoutes.rpc, base.replace(/^http/, "ws"));
-						if (continuation !== undefined) url.searchParams.set("continuation", continuation.token);
-						const connection = await connectNetworkWebSocket(url.href, { headers, protocols: [] });
-						if (connection.kind === "rejected") {
-							connection.response.resume();
-							throw new Error(
-								`Service RPC session to Worker "${options.service}" failed with status ${connection.response.statusCode}`,
-							);
-						}
-						const webSocket = connection.webSocket;
-						webSocket.binaryType = "arraybuffer";
-						return {
-							release(): void {
-								if (webSocket.readyState < 2) webSocket.close(1000, "Service RPC complete");
-							},
-							webSocket,
-						};
-					},
-				},
-				endpoint: `${base}${sessionRoutes.rpc}`,
-				fetch: async (request) =>
-					await undiciFetch(`${base}${sessionRoutes.rpc}`, {
-						body: await request.text(),
-						headers,
-						method: "POST",
-						signal: abortController.signal,
-					}),
-				signal: abortController.signal,
-			},
-		);
-	})();
-	return createDurableObjectRpcPromise(result, abortController);
+// One Cap'n Web session per peer runtime carries every RPC call to it, and the
+// stubs those calls return, for as long as the peer runs.
+const capabilitySessions = new Map<string, Promise<object>>();
+
+function capabilitySession(options: RemoteServiceOptions): Promise<object> {
+	const worker = options.workers.reachable(options.service);
+	if (worker === undefined) return Promise.reject(missingError(options));
+	const base = origin(worker);
+	const existing = capabilitySessions.get(base);
+	if (existing !== undefined) return existing;
+	// The session outlives the request that opens it, so its messages must not run in that request.
+	const opening = runOutsideExecutionContext(async (): Promise<object> => {
+		const url = new URL(sessionRoutes.capabilities, base.replace(/^http/, "ws"));
+		const connection = await connectNetworkWebSocket(url.href, {
+			headers: { [sessionTokenHeader]: options.workers.token },
+			protocols: [],
+		});
+		if (connection.kind === "rejected") {
+			connection.response.resume();
+			throw new Error(
+				`Service RPC session to Worker "${options.service}" failed with status ${connection.response.statusCode}`,
+			);
+		}
+		const webSocket = connection.webSocket;
+		webSocket.binaryType = "arraybuffer";
+		const forget = (): void => {
+			if (capabilitySessions.get(base) === opening) capabilitySessions.delete(base);
+		};
+		webSocket.addEventListener("close", forget);
+		webSocket.addEventListener("error", forget);
+		return openCapnWebWebSocketClientSession(webSocket);
+	});
+	capabilitySessions.set(base, opening);
+	opening.catch(() => {
+		if (capabilitySessions.get(base) === opening) capabilitySessions.delete(base);
+	});
+	return opening;
+}
+
+// Each call is a new event of the callee's entrypoint, like a call through a
+// local service binding. Unlike a Durable Object stub, a failed call does not
+// break the service stub.
+class RemoteEntrypointCapability implements Capability {
+	constructor(
+		readonly options: RemoteServiceOptions,
+		readonly props: unknown,
+	) {}
+
+	call(path: readonly string[], args: readonly unknown[] | undefined): CallOutcome {
+		return callRemote(args, async (envelope) => {
+			const session = await capabilitySession(this.options);
+			const callEntrypoint: unknown = Reflect.get(session, "callEntrypoint");
+			if (typeof callEntrypoint !== "function") throw new TypeError("Service RPC session is invalid");
+			return await Reflect.apply(callEntrypoint, session, [
+				this.options.entrypoint,
+				encodeRpcValue(this.props),
+				[...path],
+				envelope,
+			]);
+		});
+	}
+
+	dup(): Capability {
+		return this;
+	}
+
+	dispose(): void {}
 }
 
 function remoteRoot(options: RemoteServiceOptions, props: unknown): object {
-	return new Proxy(
-		{},
-		{
-			get(_target, property): unknown {
-				if (typeof property !== "string" || property === "then") return undefined;
-				if (property === "dup") return () => remoteRoot(options, props);
-				return createLazyDurableObjectRpcProperty(
-					() => startRemoteCall(options, props, property, [], "get"),
-					(args) => startRemoteCall(options, props, property, args, "call"),
-				);
-			},
-		},
-	);
+	return createStub(new RemoteEntrypointCapability(options, props));
 }
 
 // A raw tunnel to the callee's handler, so TCP half-close and backpressure carry over unframed.
@@ -228,10 +232,75 @@ function connectRemote(
 	});
 }
 
+function invalidResult(): TypeError {
+	return new TypeError("Service RPC session returned an invalid result");
+}
+
+function outcomeOf(value: unknown): "exception" | "ok" {
+	if (value !== "exception" && value !== "ok") throw invalidResult();
+	return value;
+}
+
+function retryOf(value: unknown): { delaySeconds?: number } {
+	const delaySeconds: unknown = isRecord(value) ? value.delaySeconds : undefined;
+	if (delaySeconds !== undefined && typeof delaySeconds !== "number") throw invalidResult();
+	return delaySeconds === undefined ? {} : { delaySeconds };
+}
+
+function queueResult(value: unknown): ServiceQueueResult {
+	if (!isRecord(value) || !isRecord(value.retryBatch)) throw invalidResult();
+	const { ackAll, explicitAcks, retryMessages } = value;
+	if (typeof ackAll !== "boolean" || typeof value.retryBatch.retry !== "boolean") throw invalidResult();
+	if (!Array.isArray(explicitAcks) || !Array.isArray(retryMessages)) throw invalidResult();
+	return {
+		ackAll,
+		explicitAcks: explicitAcks.map((id: unknown) => {
+			if (typeof id !== "string") throw invalidResult();
+			return id;
+		}),
+		outcome: outcomeOf(value.outcome),
+		retryBatch: { ...retryOf(value.retryBatch), retry: value.retryBatch.retry },
+		retryMessages: retryMessages.map((message: unknown) => {
+			const msgId: unknown = isRecord(message) ? message.msgId : undefined;
+			if (typeof msgId !== "string") throw invalidResult();
+			return { ...retryOf(message), msgId };
+		}),
+	};
+}
+
+function scheduledResult(value: unknown): ServiceScheduledResult {
+	if (!isRecord(value) || typeof value.noRetry !== "boolean") throw invalidResult();
+	return { noRetry: value.noRetry, outcome: outcomeOf(value.outcome) };
+}
+
+async function callSession(options: RemoteServiceOptions, method: string, args: readonly unknown[]): Promise<unknown> {
+	const session = await capabilitySession(options);
+	const call: unknown = Reflect.get(session, method);
+	if (typeof call !== "function") throw new TypeError("Service RPC session is invalid");
+	return await Reflect.apply(call, session, args);
+}
+
 export function remoteServiceBackend(options: RemoteServiceOptions): ServiceStubBackend {
 	return {
 		connect: (address, socketOptions, props) => connectRemote(options, address, socketOptions, props),
 		fetch: (request, props) => remoteFetch(options, request, props),
+		// The peer validates the messages, so a bad message rejects as it does for a local Worker.
+		async queue(queueName, messages, metadata): Promise<ServiceQueueResult> {
+			await waitForOutputGate();
+			return queueResult(
+				await callSession(options, "queue", [options.entrypoint, queueName, encodeRpcValue([messages, metadata])]),
+			);
+		},
 		root: (props) => remoteRoot(options, props),
+		async scheduled(scheduledOptions, props): Promise<ServiceScheduledResult> {
+			await waitForOutputGate();
+			return scheduledResult(
+				await callSession(options, "scheduled", [
+					options.entrypoint,
+					encodeRpcValue(props),
+					encodeRpcValue(scheduledOptions),
+				]),
+			);
+		},
 	};
 }

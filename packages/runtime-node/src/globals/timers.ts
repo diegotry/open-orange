@@ -6,6 +6,7 @@ import "node:timers/promises";
 
 import { calledByWorker } from "../internal/worker-caller.js";
 import { currentWorkerTmp } from "../internal/worker-tmp.js";
+import { validateFunction } from "../modules/node-internal/validators.js";
 
 const nodeClearTimeout = globalThis.clearTimeout;
 const nodeSetInterval = globalThis.setInterval;
@@ -25,12 +26,11 @@ function allocateTimerId(): number {
 	return id;
 }
 
-function requireCallback(method: string, callback: Function): void {
-	if (typeof callback !== "function") {
-		throw new TypeError(
-			`Failed to execute '${method}' on 'ServiceWorkerGlobalScope': parameter 1 is not of type 'function'.`,
-		);
-	}
+// Orange always runs with enable_nodejs_global_timers, so the global timers validate their
+// callback as node:timers does.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/node/internal/internal_timers.ts#L30-L44
+function requireCallback(callback: Function): void {
+	validateFunction(callback, "callback");
 }
 
 function invoke(callback: Function, args: readonly unknown[]): void {
@@ -225,14 +225,13 @@ export class Timeout {
 }
 
 function startTimer(
-	method: string,
 	repeat: boolean,
 	callback: Function,
 	msDelay: unknown,
 	args: readonly unknown[],
 	caller: Function,
 ): Timeout {
-	requireCallback(method, callback);
+	requireCallback(callback);
 	const id = allocateTimerId();
 	const delay = clampDelay(msDelay);
 	// Only an object's scope has an observer, so other timers skip the look at the call stack.
@@ -253,7 +252,7 @@ export function startTimerFor(
 	msDelay: unknown,
 	args: readonly unknown[] = [],
 ): Timeout {
-	return startTimer(repeat ? "setInterval" : "setTimeout", repeat, callback, msDelay, args, api);
+	return startTimer(repeat, callback, msDelay, args, api);
 }
 
 // Workers types declare numeric timer IDs, while the runtime returns a Timeout that
@@ -269,7 +268,7 @@ export function setTimeout(
 	msDelay?: number,
 	...args: unknown[]
 ): number | Timeout {
-	return startTimer("setTimeout", false, callback, msDelay, args, setTimeout);
+	return startTimer(false, callback, msDelay, args, setTimeout);
 }
 
 export function setInterval(
@@ -282,7 +281,7 @@ export function setInterval(
 	msDelay?: number,
 	...args: unknown[]
 ): number | Timeout {
-	return startTimer("setInterval", true, callback, msDelay, args, setInterval);
+	return startTimer(true, callback, msDelay, args, setInterval);
 }
 
 export function clearTimeout(timer: Timeout | number | null | undefined): void {

@@ -11,6 +11,7 @@ import type { Socket, SocketAddress, SocketOptions } from "../modules/cloudflare
 // Calls between the Workers of an `orange dev` session go over loopback HTTP
 // to the callee runtime's session server.
 export const sessionRoutes = {
+	capabilities: "/capabilities",
 	connect: "/connect",
 	fetch: "/fetch",
 	rpc: "/rpc",
@@ -93,7 +94,7 @@ export function readServiceTarget(value: string | undefined): ServiceTarget {
 // runtimes cannot change it. The body is already decoded, so the hop never
 // declares a content coding.
 export function serviceResponseHeadHeaders(response: Response): [string, string][] {
-	return durableObjectTransportResponseHeaders(response.headers, response.statusText).filter(
+	return durableObjectTransportResponseHeaders(response.headers, response.status, response.statusText).filter(
 		([name]) => name !== "content-encoding",
 	);
 }

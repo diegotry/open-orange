@@ -19,6 +19,18 @@ export interface UpstreamPin {
 	commit: string;
 	configSchema: string;
 	testDirectories: string[];
+	/**
+	 * Directories whose subdirectories each hold one suite, run as one `.wd-test` file per
+	 * configuration (cell). A file's id is `<directory>-<top subdirectory>--<file name>`, for example
+	 * `tests-streams--piping-cpp`.
+	 */
+	suiteDirectories: string[];
+	/**
+	 * File id pattern to the reason the runner skips the files it matches. A suite's flag cells run
+	 * its main cell's modules again under compatibility flags that Orange's one profile does not vary,
+	 * so only the main cell is scored.
+	 */
+	flagCells: Record<string, string>;
 	/** Package-relative directories of Orange-written `.wd-test` files that run next to the upstream ones. */
 	localTestDirectories: string[];
 	/** Upstream file id to the reason Orange does not support what it tests. Its tests still count, as failures. */
@@ -88,6 +100,10 @@ export async function readUpstreamPin(path: string): Promise<UpstreamPin> {
 	const cloudflareQuotaTests = isRecord(value)
 		? readReasons(value.cloudflareQuotaTests ?? {})
 		: undefined;
+	const flagCells = isRecord(value) ? readReasons(value.flagCells) : undefined;
+	const isDirectoryList = (list: unknown): list is string[] | undefined =>
+		list === undefined ||
+		(Array.isArray(list) && list.every((directory) => typeof directory === "string"));
 	if (
 		isRecord(value) &&
 		typeof value.repository === "string" &&
@@ -106,7 +122,9 @@ export async function readUpstreamPin(path: string): Promise<UpstreamPin> {
 		tmpWriters !== undefined &&
 		notRunTests !== undefined &&
 		unguaranteedTests !== undefined &&
-		cloudflareQuotaTests !== undefined
+		cloudflareQuotaTests !== undefined &&
+		flagCells !== undefined &&
+		isDirectoryList(value.suiteDirectories)
 	) {
 		return {
 			repository: value.repository,
@@ -114,6 +132,8 @@ export async function readUpstreamPin(path: string): Promise<UpstreamPin> {
 			commit: value.commit,
 			configSchema: value.configSchema,
 			testDirectories: value.testDirectories,
+			suiteDirectories: value.suiteDirectories ?? [],
+			flagCells,
 			localTestDirectories: value.localTestDirectories ?? [],
 			notSupported,
 			tmpWriters,
@@ -123,7 +143,7 @@ export async function readUpstreamPin(path: string): Promise<UpstreamPin> {
 		};
 	}
 	throw new Error(
-		`${path} must name a repository, tag, full commit SHA, configSchema, and testDirectories, localTestDirectories must list directories, and notSupported, tmpWriters, notRunTests, unguaranteedTests, and cloudflareQuotaTests must map ids to reasons`,
+		`${path} must name a repository, tag, full commit SHA, configSchema, and testDirectories, suiteDirectories and localTestDirectories must list directories, and notSupported, tmpWriters, notRunTests, unguaranteedTests, cloudflareQuotaTests, and flagCells must map ids or patterns to reasons`,
 	);
 }
 
@@ -169,7 +189,7 @@ async function fetchCheckout(
 		"sparse-checkout",
 		"set",
 		"--no-cone",
-		...pin.testDirectories.map((directory) => `/${directory}/`),
+		...[...pin.testDirectories, ...pin.suiteDirectories].map((directory) => `/${directory}/`),
 		`/${pin.configSchema}`,
 	]);
 	await git(staging, [
@@ -189,6 +209,15 @@ async function fetchCheckout(
 		);
 	}
 	await rename(staging, checkoutPath);
+}
+
+/** The `.wd-test` files under `directory`, in every subdirectory, as paths relative to it. */
+async function listSuiteFiles(root: string, directory: string): Promise<string[]> {
+	const entries = await readdir(join(root, directory), { recursive: true, withFileTypes: true });
+	return entries
+		.filter((entry) => entry.isFile() && entry.name.endsWith(".wd-test"))
+		.map((entry) => join(entry.parentPath, entry.name).slice(join(root, directory).length + 1))
+		.sort();
 }
 
 async function listTestFiles(
@@ -212,6 +241,12 @@ export async function prepareUpstreamSources(
 	packageRoot: string,
 ): Promise<UpstreamSources> {
 	const checkoutPath = join(cacheDirectory, `workerd-${pin.commit}`);
+	// A checkout made before a directory joined the pin lacks that directory.
+	for (const directory of [...pin.testDirectories, ...pin.suiteDirectories]) {
+		if ((await exists(checkoutPath)) && !(await exists(join(checkoutPath, directory)))) {
+			await rm(checkoutPath, { recursive: true, force: true });
+		}
+	}
 	if (!(await exists(checkoutPath))) {
 		await mkdir(cacheDirectory, { recursive: true });
 		await fetchCheckout(pin, checkoutPath);
@@ -233,6 +268,16 @@ export async function prepareUpstreamSources(
 		// Ids mirror the original harness (`api-tests`, `node-tests`) so runs stay comparable.
 		const area = `${basename(dirname(directory))}-${basename(directory)}`;
 		files.push(...(await listTestFiles(checkoutPath, directory, area)));
+	}
+	for (const directory of pin.suiteDirectories) {
+		for (const relative of await listSuiteFiles(checkoutPath, directory)) {
+			const suite = relative.split("/")[0] ?? "";
+			files.push({
+				id: `${basename(directory)}-${suite}--${basename(relative, ".wd-test")}`,
+				path: join(checkoutPath, directory, relative),
+				relativePath: `${directory}/${relative}`,
+			});
+		}
 	}
 	for (const directory of pin.localTestDirectories) {
 		files.push(

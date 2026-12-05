@@ -3,7 +3,7 @@ import { inspect, type InspectOptions } from "node:util";
 import type { CryptoImplementation, CryptoKeyValue, SubtleCryptoValue } from "./crypto.js";
 import type { PerformanceValue } from "./native.js";
 import { installNodePolyfills } from "./node-polyfills.js";
-
+import * as workerdStrategies from "./queuing-strategy.js";
 installNodePolyfills();
 
 // Node.js already provides these Web platform globals with the same shape as
@@ -86,10 +86,10 @@ export const nodeWebGlobals: {
 	WritableStreamDefaultController: typeof WritableStreamDefaultController;
 	WritableStreamDefaultWriter: typeof WritableStreamDefaultWriter;
 } = {
-	ByteLengthQueuingStrategy: typedNodeGlobal("ByteLengthQueuingStrategy"),
+	ByteLengthQueuingStrategy: workerdStrategies.ByteLengthQueuingStrategy,
 	CloseEvent: typedNodeGlobal("CloseEvent"),
 	CompressionStream: typedNodeGlobal("CompressionStream"),
-	CountQueuingStrategy: typedNodeGlobal("CountQueuingStrategy"),
+	CountQueuingStrategy: workerdStrategies.CountQueuingStrategy,
 	Crypto: runtimeOnlyConstructor("Crypto"),
 	CryptoKey: runtimeOnlyConstructor("CryptoKey"),
 	CustomEvent: typedNodeGlobal("CustomEvent"),

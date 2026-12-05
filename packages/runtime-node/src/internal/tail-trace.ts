@@ -1,7 +1,6 @@
 import { types } from "node:util";
 
-import { currentExecutionContext, type ExecutionContext } from "../context.js";
-import type { Request } from "../globals/http.js";
+import { currentExecutionContext } from "../context.js";
 
 // Tail Workers: each traced event of a Worker becomes one trace record, and the
 // Worker's tail consumers get it in their tail() handler once the event ends.
@@ -20,6 +19,7 @@ export type TraceEventRecord =
 			};
 			readonly response?: { readonly status: number };
 	  }
+	| { readonly type: "jsrpc"; readonly rpcMethod: string }
 	| { readonly type: "queue"; readonly batchSize: number; readonly queue: string }
 	| { readonly type: "scheduled"; readonly cron: string; readonly scheduledTime: number };
 
@@ -70,7 +70,9 @@ interface ActiveTrace {
 }
 
 let consumers: TailConsumers | undefined;
-const activeTraces = new WeakMap<ExecutionContext, ActiveTrace>();
+// Keyed by the event's ExecutionContext, or for a Durable Object event, which has none of its
+// own, by an object made for that event.
+const activeTraces = new WeakMap<object, ActiveTrace>();
 
 /** Sends this Worker's traces to its tail consumers. Without a call, events are not traced. */
 export function configureTailConsumers(target: TailConsumers): void {
@@ -84,8 +86,13 @@ export function tracingEvents(): boolean {
 }
 
 /** Starts tracing the event that runs in `context`. */
+/** Whether a tail consumer is configured, so callers can skip building trace events. */
+export function tailTracing(): boolean {
+	return consumers !== undefined;
+}
+
 export function startEventTrace(
-	context: ExecutionContext,
+	context: object,
 	event: TraceEventRecord,
 	entrypoint?: string,
 ): void {
@@ -102,14 +109,14 @@ export function startEventTrace(
 }
 
 /** Records the status of the Response that a traced fetch event returned. */
-export function traceFetchResponse(context: ExecutionContext, status: number): void {
+export function traceFetchResponse(context: object, status: number): void {
 	const trace = activeTraces.get(context);
 	if (trace?.event.type !== "fetch") return;
 	trace.event = { ...trace.event, response: { status } };
 }
 
 /** Records an error that a traced event's handler threw. The event's outcome becomes "exception". */
-export function traceEventException(context: ExecutionContext, error: unknown): void {
+export function traceEventException(context: object, error: unknown): void {
 	const trace = activeTraces.get(context);
 	if (trace === undefined) return;
 	trace.outcome = "exception";
@@ -117,7 +124,7 @@ export function traceEventException(context: ExecutionContext, error: unknown): 
 }
 
 /** Ends the traced event and hands its record to the tail consumers. */
-export function finishEventTrace(context: ExecutionContext): void {
+export function finishEventTrace(context: object): void {
 	const trace = activeTraces.get(context);
 	if (trace === undefined || consumers === undefined) return;
 	activeTraces.delete(context);
@@ -134,7 +141,14 @@ export function finishEventTrace(context: ExecutionContext): void {
 }
 
 /** The fetch event of `request`, as a trace records it. */
-export function fetchTraceEvent(request: Request): TraceEventRecord {
+/** The members of a Request that its trace records. */
+interface TracedRequest {
+	readonly headers: Iterable<[string, string]>;
+	readonly method: string;
+	readonly url: string;
+}
+
+export function fetchTraceEvent(request: TracedRequest): TraceEventRecord {
 	const cf: unknown = Reflect.get(request, "cf");
 	let cfJson: string | undefined;
 	try {

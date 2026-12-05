@@ -1,12 +1,22 @@
 {
 	"repository": "https://github.com/cloudflare/workerd.git",
-	"tag": "v1.20260903.1",
-	"commit": "b73ce3ae105c35bafaaad864095079524573a465",
+	"tag": "v1.20261127.1",
+	"commit": "9eeb52b0c7f86c7020508db45072ad6e8dd7320d",
 	"configSchema": "src/workerd/server/workerd.capnp",
 	"testDirectories": [
 		"src/workerd/api/tests",
 		"src/workerd/api/node/tests"
 	],
+	"suiteDirectories": [
+		"src/tests"
+	],
+	"flagCells": {
+		"^tests-.*-ts(-|$)": "Runs the suite on workerd's TypeScript streams implementation, which needs the experimental flag. The -cpp cell runs the same modules on the implementation Cloudflare ships.",
+		"^tests-.*-legacy": "Runs the suite with date-gated behavior turned off by name. Orange has one compatibility profile, which the main cell tests.",
+		"^tests-.*-opt-in": "Runs the suite with dateless opt-in flags that Orange's profile does not turn on.",
+		"^tests-.*-pedantic$": "Runs the suite with the opt-in pedantic_wpt flag, which Orange's profile does not turn on.",
+		"^tests-streams--readable-byte-cpp-(no-auto-allocate|nodetach)$": "Runs the suite with an experimental streams flag."
+	},
 	"localTestDirectories": [
 		"synthetic"
 	],
@@ -40,12 +50,33 @@
 	"cloudflareQuotaTests": {
 		"api-tests--actor-block-concurrency-depth-test > main": "blockConcurrencyWhile() nested at most 64 deep",
 		"api-tests--blob-test > overLarge": "A Blob of at most 128 MiB",
+		"api-tests--crypto-extras-test > chachaDerivedKeyRequiresCompatFlag": "No ChaCha20-Poly1305 key without the webcrypto_modern_algorithms flag",
+		"api-tests--crypto-extras-test > webCryptoModernAlgorithmsRequireCompatFlag": "No ML-DSA, raw-* key formats, or SubtleCrypto.supports() without the webcrypto_modern_algorithms flag",
+		"api-tests--crypto-sha3-test > sha3DigestOnly": "No SHA-3 hash in HMAC, RSA-PSS, ECDSA, HKDF, or PBKDF2; SHA-3 is digest()-only",
+		"api-tests--crypto-xof-test > turboshakeDomainSeparation": "TurboSHAKE256 with domainSeparation 31 only",
 		"api-tests--global-scope-test > timeoutCount": "At most 10,000 active timeouts per event",
+		"api-tests--scheduler-test > sequentialAbort": "At most 10,000 active timeouts per event",
+		"api-tests--new-module-registry-startup-eval-test > evalPermittedDuringStartupOnly": "No eval() or new Function() after startup",
+		"api-tests--unsafe-test > basics": "No eval() or new Function() after startup",
+		"api-tests--websocket-accept-limit-test > acceptLimit": "At most 32,768 non-hibernatable WebSockets open on one Durable Object",
+		"api-tests--worker-test > testStartupEval": "No eval() or new Function() after startup",
+		"api-tests--htmlrewriter-security-test > reportedSelectorRecursionIsRejected": "An HTMLRewriter selector nested at most 256 levels deep",
+		"api-tests--htmlrewriter-security-ts-test > reportedSelectorRecursionIsRejected": "An HTMLRewriter selector nested at most 256 levels deep",
 		"api-tests--js-rpc-socket-streams-ts-test > stubDepthLimitTest": "An RPC property path at most 64 deep",
 		"api-tests--js-rpc-socket-test > stubDepthLimitTest": "An RPC property path at most 64 deep",
 		"api-tests--js-rpc-streams-ts-test > stubDepthLimitTest": "An RPC property path at most 64 deep",
 		"api-tests--js-rpc-test > stubDepthLimitTest": "An RPC property path at most 64 deep",
 		"api-tests--worker-loader-limits-test > codeSizeExceedsLimit": "Dynamic Worker code of at most 64 MiB",
-		"api-tests--worker-loader-limits-test > envSizeExceedsLimit": "Dynamic Worker env of at most 1 MiB"
+		"tests-dom-exception--dom-exception-v8 > selfReferencesCannotBeRead": "A cloned DOMException whose stack or own properties refer back to it cannot be read",
+		"api-tests--worker-loader-limits-test > envSizeExceedsLimit": "Dynamic Worker env of at most 1 MiB",
+		"tests-events--messagechannel > sharedArrayBuffersAreRejected": "No SharedArrayBuffer in a MessagePort message",
+		"tests-streams--readable-cpp > highWaterMarkValidated": "A stream highWaterMark that is a finite integer (workerd rejects Infinity)",
+		"tests-streams--transform-cpp > hwmInfinityRejected": "A stream highWaterMark that is a finite integer (workerd rejects Infinity)",
+		"tests-streams--identity-cpp > circularPipeThrough": "No pipeTo() or pipeThrough() between two identity streams (workerd: Inter-TransformStream ReadableStream.pipeTo() is not implemented)",
+		"tests-streams--identity-cpp > pipeThroughIdentityStream": "No pipeTo() or pipeThrough() between two identity streams (workerd: Inter-TransformStream ReadableStream.pipeTo() is not implemented)",
+		"tests-streams--identity-cpp > pipeToBetweenIdentityStreams": "No pipeTo() or pipeThrough() between two identity streams (workerd: Inter-TransformStream ReadableStream.pipeTo() is not implemented)",
+		"tests-streams--identity-cpp > pipeToDeliversLargeBody": "No pipeTo() or pipeThrough() between two identity streams (workerd: Inter-TransformStream ReadableStream.pipeTo() is not implemented)",
+		"tests-streams--identity-cpp > pipeToPropagatesDestinationError": "No pipeTo() or pipeThrough() between two identity streams (workerd: Inter-TransformStream ReadableStream.pipeTo() is not implemented)",
+		"tests-streams--identity-cpp > pipeToPropagatesSourceError": "No pipeTo() or pipeThrough() between two identity streams (workerd: Inter-TransformStream ReadableStream.pipeTo() is not implemented)"
 	}
 }

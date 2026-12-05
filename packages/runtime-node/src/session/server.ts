@@ -10,10 +10,19 @@ import type { Duplex } from "node:stream";
 
 import {
 	connectEntrypoint,
+	entrypointCapability,
 	fetchEntrypoint,
 	invokeEntrypointMethod,
+	queueEntrypoint,
+	scheduledEntrypoint,
 	type LoopbackServices,
+	type ServiceQueueResult,
+	type ServiceScheduledResult,
 } from "../bindings/service.js";
+import { invokeCapnWebWebSocketSession } from "../bindings/durable-objects/rpc/capnweb.js";
+import { decodeRpcValue } from "../bindings/durable-objects/rpc/codec.js";
+import { DurableObjectRpcTarget } from "../bindings/durable-objects/rpc/target.js";
+import { serveRemoteCall } from "../rpc/remote.js";
 import { DurableObjectRpcContinuationStore } from "../bindings/durable-objects/rpc/continuations.js";
 import {
 	DurableObjectRpcHttpTarget,
@@ -22,7 +31,7 @@ import {
 import { DurableObjectRpcSessionTarget } from "../bindings/durable-objects/rpc/session.js";
 import { attachDurableObjectRpcSessionWebSocket } from "../bindings/durable-objects/rpc/websocket.js";
 import { readDurableObjectRequestHead } from "../bindings/durable-objects/transport-head.js";
-import { bodyChunkBytes, Headers, Request, type RequestInit } from "../globals/http.js";
+import { bodyChunkBytes, Headers, Request, type RequestInit, sentBodyChunkBytes } from "../globals/http.js";
 import type { Response } from "../globals/http.js";
 import {
 	closeUncoupledWorkerWebSocket,
@@ -133,7 +142,7 @@ async function writeBody(
 		for (;;) {
 			const result = await reader.read();
 			if (result.done) break;
-			const bytes = bodyChunkBytes(result.value);
+			const bytes = sentBodyChunkBytes(result.value);
 			if (bytes.byteLength === 0) continue;
 			if (!outgoing.write(bytes)) {
 				const writable = await new Promise<boolean>((resolveWritable) => {
@@ -179,6 +188,47 @@ function requireRpcCall(value: unknown): RpcCall {
 		throw new TypeError("Service RPC operation is invalid");
 	}
 	return { args: operation === "get" ? undefined : args, methodName };
+}
+
+// The main object of a peer runtime's RPC session. Each call reaches a new
+// event of one of this Worker's entrypoints.
+class ServiceSessionMain extends DurableObjectRpcTarget {
+	readonly #services: LoopbackServices;
+
+	constructor(services: LoopbackServices) {
+		super();
+		this.#services = services;
+	}
+
+	callEntrypoint(entrypoint: unknown, props: unknown, path: unknown, envelope: unknown): Promise<unknown> {
+		if (typeof entrypoint !== "string") {
+			return Promise.reject(new TypeError("Service RPC entrypoint is invalid"));
+		}
+		let decodedProps: unknown;
+		try {
+			decodedProps = decodeRpcValue(props);
+		} catch (error: unknown) {
+			return Promise.reject(error);
+		}
+		return serveRemoteCall(entrypointCapability(this.#services, entrypoint, decodedProps), path, envelope);
+	}
+
+	// `Fetcher.queue()` from another Worker. The messages travel as one value, so
+	// their bodies keep their types.
+	async queue(entrypoint: unknown, queueName: unknown, envelope: unknown): Promise<ServiceQueueResult> {
+		if (typeof entrypoint !== "string" || typeof queueName !== "string") {
+			throw new TypeError("Service queue() call is invalid");
+		}
+		const decoded = decodeRpcValue(envelope);
+		if (!Array.isArray(decoded) || decoded.length !== 2) throw new TypeError("Service queue() call is invalid");
+		return await queueEntrypoint(this.#services, entrypoint, queueName, decoded[0], decoded[1]);
+	}
+
+	// `Fetcher.scheduled()` from another Worker.
+	async scheduled(entrypoint: unknown, props: unknown, options: unknown): Promise<ServiceScheduledResult> {
+		if (typeof entrypoint !== "string") throw new TypeError("Service scheduled() call is invalid");
+		return await scheduledEntrypoint(this.#services, entrypoint, decodeRpcValue(options), decodeRpcValue(props));
+	}
 }
 
 // Serves calls from the other Workers of the session to this Worker's
@@ -267,8 +317,14 @@ export async function startSessionServer(
 					socket.end("HTTP/1.1 403 Forbidden\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
 					return;
 				}
-				const target = readServiceTarget(headerValue(incoming, serviceTargetHeader));
 				const url = new URL(incoming.url ?? "/", "http://session");
+				if (url.pathname === sessionRoutes.capabilities) {
+					const webSocket = await upgrades.accept(incoming, socket, head);
+					webSocket.binaryType = "arraybuffer";
+					invokeCapnWebWebSocketSession(webSocket, new ServiceSessionMain(services));
+					return;
+				}
+				const target = readServiceTarget(headerValue(incoming, serviceTargetHeader));
 				if (url.pathname === sessionRoutes.fetch) {
 					workerResponse = await fetchEntrypoint(
 						services,

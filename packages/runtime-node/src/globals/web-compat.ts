@@ -2,6 +2,12 @@
 // purpose. Orange installs these same Node classes as Worker globals, so the
 // patches apply at the global boundary.
 
+import {
+	convertReadableArguments,
+	convertTransformArguments,
+	convertWritableArguments,
+} from "./stream-arguments.js";
+
 const nativeQueueMicrotask = globalThis.queueMicrotask;
 
 interface ByteStreamController {
@@ -20,6 +26,10 @@ function isByteStreamControllerConstructor(
 		typeof Reflect.get(prototype, "close") === "function"
 	);
 }
+
+// Requests this drain answered. The source may still respond(0) to one, as
+// workerd keeps the request until the source responds.
+const drainedRequests = new WeakSet<object>();
 
 function installByteStreamCloseDrain(): void {
 	const controller: unknown = Reflect.get(globalThis, "ReadableByteStreamController");
@@ -42,6 +52,7 @@ function installByteStreamCloseDrain(): void {
 				if (request === null) return;
 				try {
 					request.respond(0);
+					drainedRequests.add(request);
 				} catch {
 					// The stream errored or the request was invalidated in between.
 				}
@@ -57,67 +68,7 @@ function isObject(value: unknown): value is object {
 	return (typeof value === "object" && value !== null) || typeof value === "function";
 }
 
-// Workerd converts a synchronous throw from start() into a rejected promise,
-// so the stream ends up errored instead of the constructor throwing.
-// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/api/streams/standard.c%2B%2B#L604-L646
-function withAsyncStart<T>(underlying: T): T {
-	if (!isObject(underlying)) return underlying;
-	return new Proxy(underlying, {
-		get(target, key, receiver) {
-			const value: unknown = Reflect.get(target, key, receiver);
-			if (key !== "start" || typeof value !== "function") return value;
-			return function start(this: unknown, ...args: unknown[]): unknown {
-				try {
-					return Reflect.apply(value, target, args);
-				} catch (error: unknown) {
-					return Promise.reject(error);
-				}
-			};
-		},
-	});
-}
-
-// Workerd validates the remaining underlying-source options with TypeErrors
-// where Node.js throws RangeErrors or internal assertion errors.
-// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/api/streams/standard.c%2B%2B#L3188-L3190
-function validateReadableSource(source: unknown): void {
-	if (!isObject(source) || Reflect.get(source, "type") !== "bytes") return;
-	const chunkSize: unknown = Reflect.get(source, "autoAllocateChunkSize");
-	if (chunkSize === undefined) return;
-	const size = Number(chunkSize);
-	if (size === 0) {
-		throw new TypeError("The autoAllocateChunkSize option cannot be zero.");
-	}
-	if (!Number.isInteger(size) || size < 0) {
-		throw new TypeError("The autoAllocateChunkSize option must be a positive integer.");
-	}
-}
-
-function isHighWaterMarkError(error: unknown): error is Error {
-	return (
-		error instanceof RangeError &&
-		Reflect.get(error, "code") === "ERR_INVALID_ARG_VALUE" &&
-		error.message.includes("highWaterMark")
-	);
-}
-
 const expectedLengths = new WeakMap<object, bigint>();
-
-function expectedLengthOption(underlying: unknown): bigint | undefined {
-	if (!isObject(underlying)) return undefined;
-	const value: unknown = Reflect.get(underlying, "expectedLength");
-	if (value === undefined) return undefined;
-	const length =
-		typeof value === "bigint"
-			? value
-			: Number.isSafeInteger(Number(value))
-				? BigInt(Number(value))
-				: -1n;
-	if (length < 0n) {
-		throw new TypeError("The expectedLength option must be a non-negative integer.");
-	}
-	return length;
-}
 
 // Records the declared byte length of a stream body. Workerd sends it as the
 // Content-Length of a request or response that uses the stream.
@@ -142,28 +93,21 @@ export function workerdStreamConstructor<Constructor extends Function>(
 			return key === "toString" ? toString : Reflect.get(target, key, receiver);
 		},
 		construct(target, args, newTarget) {
-			const [underlying, ...strategies] = args;
-			if (kind === "readable") validateReadableSource(underlying);
-			const expectedLength = kind === "writable" ? undefined : expectedLengthOption(underlying);
-			try {
-				const stream: object = Reflect.construct(
-					target,
-					[withAsyncStart(underlying), ...strategies],
-					newTarget,
-				);
-				if (expectedLength !== undefined) {
-					// A transformer's expectedLength describes its readable side.
-					// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/api/streams/transform.c%2B%2B#L70-L71
-					const readable: unknown =
-						kind === "transform" ? Reflect.get(stream, "readable") : stream;
-					if (isObject(readable)) recordExpectedLength(readable, expectedLength);
-				}
-				return stream;
-			} catch (error: unknown) {
-				// Workerd rejects an invalid highWaterMark with a TypeError.
-				if (isHighWaterMarkError(error)) throw new TypeError(error.message);
-				throw error;
+			const converted =
+				kind === "readable"
+					? convertReadableArguments(args[0], args[1])
+					: kind === "writable"
+						? convertWritableArguments(args[0], args[1])
+						: convertTransformArguments(args[0], args[1], args[2]);
+			const stream: object = Reflect.construct(target, converted.args, newTarget);
+			const { expectedLength } = converted;
+			if (expectedLength !== undefined) {
+				// A transformer's expectedLength describes its readable side.
+				// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/streams/transform.c%2B%2B#L38-L58
+				const readable: unknown = kind === "transform" ? Reflect.get(stream, "readable") : stream;
+				if (isObject(readable)) recordExpectedLength(readable, expectedLength);
 			}
+			return stream;
 		},
 	});
 }
@@ -181,13 +125,16 @@ export function workerdBlobConstructor<Constructor extends Function>(
 	return new Proxy(native, {
 		construct(target, args, newTarget) {
 			const [parts, options] = args;
-			// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/api/blob.h#L30-L35
-			if (
-				typeof options === "object" &&
-				options !== null &&
-				Reflect.get(options, "endings") !== undefined
-			) {
-				throw new Error("The 'endings' field on 'Options' is not implemented.");
+			// Node.js converts `endings: "native"` as workerd does on Linux, so only workerd's
+			// message for a value outside the enum differs.
+			// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/blob.c%2B%2B#L20-L29
+			if (typeof options === "object" && options !== null) {
+				const endings: unknown = Reflect.get(options, "endings");
+				if (endings !== undefined && endings !== "transparent" && endings !== "native") {
+					throw new TypeError(
+						`The provided value '${String(endings)}' is not a valid enum value of type EndingType.`,
+					);
+				}
 			}
 			return Reflect.construct(target, args, newTarget);
 		},
@@ -262,6 +209,15 @@ function installByobRequestInvalidatedMessage(): void {
 			enumerable: true,
 			value: {
 				[name](this: unknown, ...args: unknown[]): unknown {
+					if (
+						name === "respond" &&
+						typeof this === "object" &&
+						this !== null &&
+						drainedRequests.has(this) &&
+						Number(args[0]) === 0
+					) {
+						return undefined;
+					}
 					try {
 						return Reflect.apply(method, this, args);
 					} catch (error: unknown) {

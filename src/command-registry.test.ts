@@ -4,8 +4,8 @@ import test from "node:test";
 import { commandRegistry, commands } from "./command-registry.js";
 
 test("registers every pinned Wrangler help endpoint", () => {
-	assert.equal(commands.length, 426);
-	assert.equal(commandRegistry.size, 426);
+	assert.equal(commands.length, 429);
+	assert.equal(commandRegistry.size, 429);
 	assert.ok(commandRegistry.has(""));
 	assert.ok(commandRegistry.has("d1 migrations create"));
 	assert.ok(commandRegistry.has("vectorize query"));

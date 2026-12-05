@@ -56,11 +56,7 @@ test("installs implementations and throwing placeholders from the manifest", () 
 	if (typeof exception !== "object" || exception === null) {
 		throw new Error("DOMException did not construct an object");
 	}
-	const isError: unknown = Reflect.get(InstalledDOMException, "isError");
-	if (typeof isError !== "function") {
-		throw new Error("DOMException.isError was not installed");
-	}
-	assert.equal(Reflect.apply(isError, InstalledDOMException, [exception]), true);
+	assert.equal(Error.isError(exception), true);
 	assert.equal(Reflect.get(exception, "name"), "DataCloneError");
 });
 

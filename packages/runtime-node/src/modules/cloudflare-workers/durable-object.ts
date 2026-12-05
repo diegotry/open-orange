@@ -8,16 +8,14 @@ const durableObjectClassBrand = Symbol.for(
 	"open-orange.runtime.DurableObject.class",
 );
 
-// Cloudflare's Workers WebSocket type omits the browser-only bufferedAmount
-// member even though Orange's concrete Node socket can expose it.
-export type DurableObjectWebSocket = Omit<WebSocket, "bufferedAmount">;
+export type DurableObjectWebSocket = WebSocket;
 
 export type SqlStorageValue = ArrayBuffer | string | number | null;
 
 export abstract class SqlStorageCursor<
 	T extends Record<string, SqlStorageValue>,
 > {
-	abstract next(): { done?: false; value: T } | { done: true; value?: never };
+	abstract next(): IteratorResult<T, undefined>;
 	abstract toArray(): T[];
 	abstract one(): T;
 	abstract raw<U extends SqlStorageValue[]>(): IterableIterator<U>;
@@ -25,6 +23,8 @@ export abstract class SqlStorageCursor<
 	abstract get rowsRead(): number;
 	abstract get rowsWritten(): number;
 	abstract [Symbol.iterator](): IterableIterator<T>;
+	abstract close(): void;
+	abstract [Symbol.dispose](): void;
 }
 
 export abstract class SqlStorageStatement {}

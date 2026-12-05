@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 
 import { Response } from "./http.js";
+import { recreateThroughKj } from "./kj-exception.js";
 import { ReadableStream } from "./native.js";
 
 // workerd's HTMLRewriter wraps lol-html. Orange uses the same parser through
@@ -63,19 +64,44 @@ const contentMethods: ReadonlySet<string> = new Set([
 // an incomplete trailing sequence without an error.
 // https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/api/html-rewriter.c%2B%2B#L636-L667
 // https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/api/html-rewriter.c%2B%2B#L86-L94
-async function readContent(content: ReadableStream<Uint8Array> | Response): Promise<string> {
-	const stream = content instanceof Response ? content.body : content;
-	if (stream === null) return "";
+async function readContent(reader: ReadableStreamDefaultReader<unknown> | undefined): Promise<string> {
+	if (reader === undefined) return "";
 	const decoder = new TextDecoder("utf-8", { fatal: true });
 	let text = "";
-	for await (const chunk of stream) {
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) return text;
 		try {
-			text += decoder.decode(chunk, { stream: true });
+			text += decoder.decode(chunkBytes(value), { stream: true });
 		} catch {
 			throw new TypeError("Parser error: Invalid UTF-8");
 		}
 	}
-	return text;
+}
+
+const utf8 = new TextEncoder();
+
+// workerd pumps a JavaScript stream into its byte sinks and writes a string
+// chunk as its UTF-8 bytes.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/tests/streams/htmlrewriter/rewrite-streams.js#L131-L161
+function chunkBytes(chunk: unknown): Uint8Array {
+	if (typeof chunk === "string") return utf8.encode(chunk);
+	if (chunk instanceof Uint8Array) return chunk;
+	if (chunk instanceof ArrayBuffer) return new Uint8Array(chunk);
+	if (ArrayBuffer.isView(chunk)) return new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+	throw new TypeError("This ReadableStream did not return bytes.");
+}
+
+// Replacement content stays locked to the rewriter, so a stream given as
+// content twice fails the transform as workerd's pump of a locked stream does.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/streams/readable.c%2B%2B#L620-L626
+function contentReader(
+	content: ReadableStream<unknown> | Response,
+): ReadableStreamDefaultReader<unknown> | undefined {
+	const stream = content instanceof Response ? content.body : content;
+	if (stream === null) return undefined;
+	if (stream.locked) throw new TypeError("The ReadableStream has been locked to a reader.");
+	return stream.getReader();
 }
 
 // Attribute iterators inherit from %IteratorPrototype%, like workerd's.
@@ -145,8 +171,9 @@ function wrapToken(
 					if (typeof content === "string") {
 						Reflect.apply(value, target, [content, options]);
 					} else if (content instanceof ReadableStream || content instanceof Response) {
+						const reader = contentReader(content);
 						pending.push(async () => {
-							Reflect.apply(value, target, [await readContent(content), options]);
+							Reflect.apply(value, target, [await readContent(reader), options]);
 						});
 					} else {
 						Reflect.apply(value, target, [String(content), options]);
@@ -304,9 +331,17 @@ export class HTMLRewriter {
 		): Promise<void> => {
 			for (;;) {
 				reading = true;
-				const result = await reader.read().finally(() => {
-					reading = false;
-				});
+				// The source's error reaches the output through workerd's pump as a
+				// re-created error.
+				// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/tests/streams/htmlrewriter/rewrite-streams.js#L224-L242
+				const result = await reader
+					.read()
+					.catch((error: unknown) => {
+						throw recreateThroughKj(error);
+					})
+					.finally(() => {
+						reading = false;
+					});
 				if (rewriter !== active) {
 					if (canceled !== undefined) {
 						await reader.cancel(canceled.reason).catch(() => undefined);
@@ -319,7 +354,7 @@ export class HTMLRewriter {
 					controller.close();
 					return;
 				}
-				await active.write(result.value);
+				await active.write(chunkBytes(result.value));
 			}
 		};
 		const output = new ReadableStream<Uint8Array>({
@@ -345,8 +380,9 @@ export class HTMLRewriter {
 					await reader.cancel(error).catch(() => undefined);
 				});
 			},
-			async cancel(reason: unknown): Promise<void> {
+			async cancel(cancelReason: unknown): Promise<void> {
 				release();
+				const reason = recreateThroughKj(cancelReason);
 				// workerd lets the source chunk already being read finish, then cancels
 				// the source, so only later writes to it see the reason.
 				// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/api/tests/htmlrewriter-test.js#L897-L913

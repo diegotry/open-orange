@@ -73,7 +73,7 @@ function requireOwner(
 	}
 }
 
-function disposedStubError(): Error {
+export function disposedStubError(): Error {
 	return new Error("RPC stub used after being disposed.");
 }
 
@@ -461,14 +461,26 @@ class ErrorCapability implements Capability {
 // call that is still running.
 class PromiseCapability implements Capability {
 	readonly #capability: Promise<Capability>;
+	#resolved: Capability | undefined;
 	#released = false;
 
 	constructor(capability: Promise<Capability>) {
 		this.#capability = settle(capability);
+		void this.#capability.then(
+			(resolved) => {
+				this.#resolved = resolved;
+			},
+			() => undefined,
+		);
 	}
 
 	call(path: Path, args: readonly unknown[] | undefined): CallOutcome {
 		if (this.#released) return failedOutcome(disposedStubError());
+		// A call already known to have returned a primitive fails before it is sent.
+		// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/worker-rpc.c%2B%2B#L782-L792
+		if (this.#resolved instanceof NonObjectCapability) {
+			return failedOutcome(new TypeError("Can't pipeline on RPC that did not return an object."));
+		}
 		const outcome = this.#capability.then((capability) => capability.call(path, args));
 		return {
 			pipeline: settle(outcome.then((result) => result.pipeline)),
@@ -494,9 +506,13 @@ class PromiseCapability implements Capability {
 // access, since that system clones its own arguments.
 class ForeignCapability implements Capability {
 	readonly #stub: object;
+	// False when the stub still belongs to the code that passed it, so releasing
+	// this capability must not dispose it.
+	readonly #owned: boolean;
 
-	constructor(stub: object) {
+	constructor(stub: object, owned = true) {
 		this.#stub = stub;
+		this.#owned = owned;
 	}
 
 	call(path: Path, args: readonly unknown[] | undefined): CallOutcome {
@@ -530,9 +546,31 @@ class ForeignCapability implements Capability {
 	}
 
 	dispose(): void {
+		if (!this.#owned) return;
 		const dispose: unknown = Reflect.get(this.#stub, Symbol.dispose);
 		if (typeof dispose === "function") Reflect.apply(dispose, this.#stub, []);
 	}
+}
+
+/**
+ * The capability a transport to another process exports for `value`: a new
+ * reference for a loopback stub, or a forwarder for a stub of another Orange RPC
+ * system. Undefined for any other value.
+ */
+export function transportCapability(value: object): Capability | undefined {
+	if (isLoopbackStub(value)) return requireClient(value).capability().dup();
+	// A Cap'n Web stub has its own reference count. Service and Durable Object
+	// stubs hold no resources, so the transport borrows them.
+	if (isCapnWebRpcStub(value)) {
+		const dup: unknown = Reflect.get(value, "dup");
+		if (typeof dup === "function") {
+			const duplicate: unknown = Reflect.apply(dup, value, []);
+			if (typeof duplicate === "object" && duplicate !== null) return new ForeignCapability(duplicate);
+			if (typeof duplicate === "function") return new ForeignCapability(duplicate);
+		}
+	}
+	if (isForeignStub(value)) return new ForeignCapability(value, false);
+	return undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -740,6 +778,16 @@ function createPromise(outcome: CallOutcome): object {
 	// The pipeline holds its own reference to the result, so a caller that only awaits the promise
 	// and disposes the result would otherwise keep the result's target alive.
 	const stopOwning = onExecutionContextRelease(client.owner, () => pipeline.dispose());
+	// A call that has completed disposes its result right away, so the result's
+	// stubs fail from the next statement on.
+	// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/tests/js-rpc-dispose-cancels-test.js#L189-L198
+	let settled: { value: unknown } | undefined;
+	void outcome.value.then(
+		(value) => {
+			settled = { value };
+		},
+		() => undefined,
+	);
 	const members: Record<string | symbol, unknown> = {
 		...thenableMethods(() => outcome.value),
 		[Symbol.dispose](): void {
@@ -747,6 +795,10 @@ function createPromise(outcome: CallOutcome): object {
 			disposed = true;
 			stopOwning();
 			pipeline.dispose();
+			if (settled !== undefined) {
+				disposeValue(settled.value);
+				return;
+			}
 			void outcome.value.then(
 				(value) => disposeValue(value),
 				() => undefined,
@@ -756,7 +808,7 @@ function createPromise(outcome: CallOutcome): object {
 	return createClientProxy(client, RpcPromise.prototype, members);
 }
 
-function disposeValue(value: unknown): void {
+export function disposeValue(value: unknown): void {
 	if ((typeof value !== "object" || value === null) && typeof value !== "function") return;
 	const dispose: unknown = Reflect.get(value, Symbol.dispose);
 	if (typeof dispose === "function") Reflect.apply(dispose, value, []);
@@ -852,6 +904,23 @@ function transferArguments(
 	return args.map((arg) => cloneValue(arg, state));
 }
 
+/**
+ * Clones a call's arguments as a local call does, for a transport that sends them to
+ * another process. `release` drops the sender's references once the callee holds its own.
+ */
+export function cloneArgumentsForTransport(
+	args: readonly unknown[],
+	source: ExecutionContext | undefined,
+): { release(): void; values: unknown[] } {
+	const group = new DisposalGroup();
+	try {
+		return { release: () => group.dispose(), values: transferArguments(args, group, source, undefined) };
+	} catch (error: unknown) {
+		group.dispose();
+		throw error;
+	}
+}
+
 async function transferResult(
 	result: unknown,
 	source: ExecutionContext | undefined,
@@ -926,14 +995,10 @@ function cloneError(error: Error, state: CloneState, remote: boolean): Error {
 		}
 	}
 	state.seen.set(error, copy);
-	if (!remote && error.stack !== undefined) {
-		Object.defineProperty(copy, "stack", {
-			configurable: true,
-			enumerable: false,
-			value: error.stack,
-			writable: true,
-		});
-	}
+	// Enhanced error serialization does not send a stack, so the receiver's copy
+	// gets its own, headed by the error's name and message.
+	// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/tests/dom-exception/tunneling.js#L59-L61
+	Error.captureStackTrace(copy);
 	if (error.cause !== undefined) copy.cause = cloneValue(error.cause, state);
 	for (const key of Object.keys(error)) {
 		if (key === "cause") continue;
@@ -1019,6 +1084,36 @@ function transferReadable(stream: ReadableStream): ReadableStream {
 			return reader.cancel(reason);
 		},
 	});
+}
+
+// Streams that a transport rebuilt from another process. Each is already the
+// receiver's own copy, so a call passes it on as it is, and the event that
+// receives it releases it when the event ends without having used it, as workerd
+// destroys a received stream with its context.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/tests/js-rpc-streams-cancellation-test.js#L218-L222
+// The value is how its current owner stops releasing it. Passing the stream on,
+// as a result or in another call, moves it to the new owner.
+const receivedStreams = new WeakMap<object, () => void>();
+
+/** Marks a stream that a transport received from another process. */
+export function adoptReceivedStream(stream: ReadableStream | WritableStream): void {
+	receivedStreams.set(stream, () => undefined);
+}
+
+function passReceivedStream<Stream extends ReadableStream | WritableStream>(
+	stream: Stream,
+	state: CloneState,
+): Stream {
+	receivedStreams.get(stream)?.();
+	receivedStreams.set(
+		stream,
+		onExecutionContextRelease(state.destination, () => {
+			if (stream.locked) return;
+			const released = stream instanceof ReadableStream ? stream.cancel() : stream.abort();
+			released.catch(() => undefined);
+		}),
+	);
+	return stream;
 }
 
 function transferWritable(stream: WritableStream): WritableStream {
@@ -1143,8 +1238,12 @@ function cloneValue(value: unknown, state: CloneState): unknown {
 	}
 
 	if (object instanceof Socket) return remember(transferSocket(object));
-	if (object instanceof ReadableStream) return remember(transferReadable(object));
-	if (object instanceof WritableStream) return remember(transferWritable(object));
+	if (object instanceof ReadableStream) {
+		return remember(receivedStreams.has(object) ? passReceivedStream(object, state) : transferReadable(object));
+	}
+	if (object instanceof WritableStream) {
+		return remember(receivedStreams.has(object) ? passReceivedStream(object, state) : transferWritable(object));
+	}
 	if (object instanceof Request) return remember(new Request(object));
 	// An error response has status 0, which the Response constructor rejects.
 	if (object instanceof Response) {

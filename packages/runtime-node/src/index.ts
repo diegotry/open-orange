@@ -26,6 +26,7 @@ export {
 	type DurableObjectNamespace,
 	type DurableObjectNamespaceGetDurableObjectOptions,
 	durableObjectNamespaceKey,
+	type DurableObjectRetryOptions,
 	type DurableObjectRoutingMode,
 	type DurableObjectStub,
 	type DurableObjectStubDescriptor,

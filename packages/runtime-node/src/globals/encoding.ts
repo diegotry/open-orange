@@ -3,6 +3,8 @@ import {
 	TextEncoder as NodeTextEncoder,
 } from "node:util";
 
+import { bufferSourceBytes, isSharedArrayBuffer } from "./buffer-source.js";
+
 interface DecoderConstructorOptions {
 	fatal: boolean;
 	ignoreBOM: boolean;
@@ -36,13 +38,15 @@ function encoderFor(instance: TextEncoder): NodeTextEncoder {
 	return encoder;
 }
 
-function decoderInput(
-	input: ArrayBuffer | ArrayBufferView | undefined,
-): ArrayBuffer | Uint8Array | undefined {
-	if (input === undefined || input instanceof ArrayBuffer) {
-		return input;
-	}
-	return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+// workerd decodes every BufferSource from its internal slots: shared memory
+// too, and a detached buffer as no bytes. Node.js decodes a SharedArrayBuffer
+// as an empty string, so shared bytes are copied first.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/tests/encoding-test.js#L1237-L1261
+function decoderInput(input: unknown): Uint8Array | undefined {
+	if (input === undefined) return undefined;
+	const bytes = bufferSourceBytes(input);
+	if (bytes === undefined) throw new TypeError("The input is not a BufferSource.");
+	return isSharedArrayBuffer(bytes.buffer) ? bytes.slice() : bytes;
 }
 
 export class TextDecoder {

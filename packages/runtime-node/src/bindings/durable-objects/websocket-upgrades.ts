@@ -7,6 +7,7 @@ import {
 	terminateCoupledWebSocket,
 	type WebSocket,
 } from "../../globals/websocket.js";
+import { reasonPhrase } from "../../internal/reason-phrase.js";
 
 const upgradeLifetimeMilliseconds = 30_000;
 
@@ -55,7 +56,8 @@ export class DurableObjectWebSocketUpgradeStore {
 		this.#upgrades.set(token, { response, timer });
 		return {
 			headers: [...response.headers],
-			statusText: response.statusText,
+			// The caller reads the reason phrase that workerd would send over HTTP.
+			statusText: reasonPhrase(response.status, response.statusText),
 			token,
 		};
 	}

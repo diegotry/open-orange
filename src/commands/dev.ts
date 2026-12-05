@@ -429,6 +429,7 @@ async function executeDevCommand(
 					// only the first Worker of a multi-config session.
 					host: index === 0 ? parsed.host : "127.0.0.1",
 					...(config.requestSignalPassthrough ? { requestSignalPassthrough: true } : {}),
+					...(config.noTemporal ? { noTemporal: true } : {}),
 					normalizedConfiguration: config.normalizedConfiguration,
 					onDiagnostic: (diagnostic) =>
 						reporter.error(`${prefix}${diagnostic.message}`, diagnostic.stack),

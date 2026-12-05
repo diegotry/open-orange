@@ -1,4 +1,12 @@
 import type { RivetActorHandle } from "../../internal/rivetkit.js";
+import {
+	fetchTraceEvent,
+	finishEventTrace,
+	startEventTrace,
+	tailTracing,
+	traceEventException,
+	traceFetchResponse,
+} from "../../internal/tail-trace.js";
 import { fetchAdmittedDurableObjectCall } from "./admission.js";
 import { encodeBody, outgoingBodyCoding } from "../../globals/content-encoding.js";
 import { durableObjectPrivateRoutes } from "./routes.js";
@@ -242,9 +250,22 @@ async function runDurableObjectFetch(
 				// workerd's errors for a missing handler and a non-Response result.
 				throw new Error("Handler does not export a fetch() function.");
 			}
-			const result: unknown = await Reflect.apply(handler, generation.instance, [
-				requestWithBody(url, request, init),
-			]);
+			const objectRequest = requestWithBody(url, request, init);
+			// Each request to the object is its own traced event, with its own exceptions, even
+			// while a newer request to the same object runs.
+			// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/tests/actor-exception-attribution-tail-test.js#L1-L10
+			const trace = {};
+			if (tailTracing()) startEventTrace(trace, fetchTraceEvent(objectRequest), generation.className);
+			let result: unknown;
+			try {
+				result = await Reflect.apply(handler, generation.instance, [objectRequest]);
+				if (result instanceof Response) traceFetchResponse(trace, result.status);
+			} catch (error: unknown) {
+				traceEventException(trace, error);
+				throw error;
+			} finally {
+				finishEventTrace(trace);
+			}
 			if (!(result instanceof Response)) {
 				throw new TypeError(
 					"Incorrect type for Promise: the Promise did not resolve to 'Response'.",
@@ -262,6 +283,7 @@ async function runDurableObjectFetch(
 			return new Response(body, {
 				headers: durableObjectTransportResponseHeaders(
 					headers,
+					result.status,
 					result.statusText,
 				),
 				status: result.status,

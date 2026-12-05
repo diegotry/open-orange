@@ -10,6 +10,7 @@ interface UnsupportedBindingDescription {
 const describedBindingTypes: Readonly<Record<string, UnsupportedBindingDescription>> = {
 	ai_search: { label: "AI Search" },
 	ai_search_namespace: { label: "AI Search namespace" },
+	analytics: { label: "Analytics SQL" },
 	// Browser Rendering and Send Email are supported. The runner uses these two
 	// entries for the stub it binds when their setting is missing.
 	browser: {
@@ -24,10 +25,12 @@ const describedBindingTypes: Readonly<Record<string, UnsupportedBindingDescripti
 		label: "Durable Object namespace",
 	},
 	images: { label: "Images" },
+	k2: { label: "K2" },
 	logfwdr: { label: "Log forwarding" },
 	media: { label: "Media Transformations" },
 	mtls_certificate: { label: "mTLS certificate" },
 	pipeline: { label: "Pipelines" },
+	realtimekit: { label: "RealtimeKit" },
 	send_email: {
 		alternative:
 			"Set ORANGE_EMAIL_SMTP_URL to your SMTP server, such as smtp://user:password@smtp.example.com:587, or send email through your provider's HTTP API with fetch().",

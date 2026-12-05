@@ -25,6 +25,14 @@ function stepResult(op, context) {
 			return "x".repeat(op.bytes);
 		case "function":
 			return () => 1;
+		case "array-with-function":
+			return Object.assign([1, 2], { f() {} });
+		case "class-instance":
+			return new (class Point {
+				constructor() {
+					this.x = 1;
+				}
+			})();
 		case "date":
 			return new Date(0);
 		case "undefined":
@@ -38,8 +46,8 @@ function stepResult(op, context) {
 
 async function runOp(op, env, step, instanceId) {
 	switch (op.kind) {
-		case "do":
-			return await step.do(op.name, op.config ?? {}, async (context) => {
+		case "do": {
+			const result = await step.do(op.name, op.config ?? {}, async (context) => {
 				await bump(env, instanceId, op.name);
 				if (op.opens !== undefined) await env.KV.put(`gate:${instanceId}:${op.opens}`, "open");
 				if (op.gate !== undefined) await waitForGate(env, instanceId, op.gate);
@@ -57,6 +65,9 @@ async function runOp(op, env, step, instanceId) {
 				}
 				return stepResult(op, context);
 			});
+			// What the run itself gets back, which JSON output alone does not show.
+			return op.describe ? { constructor: result?.constructor?.name, value: result } : result;
+		}
 		case "sleep":
 			await step.sleep(op.name, op.duration);
 			return "slept";

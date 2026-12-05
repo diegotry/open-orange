@@ -1,7 +1,7 @@
 import { deserialize } from "node:v8";
 
 import { Event } from "./event.js";
-import { reportError } from "./global-scope.js";
+import { defineEventHandlerAttribute, type ErrorEvent, reportError } from "./global-scope.js";
 import { Blob, queueMicrotask } from "./native.js";
 import { startWorkerOutboundWork } from "../internal/outbound-work.js";
 import {
@@ -14,6 +14,10 @@ import {
 import { serializeUnshared } from "../internal/v8-serialize.js";
 import { currentWorkerTmp, runWithWorkerTmp, type WorkerTmp } from "../internal/worker-tmp.js";
 
+// Typed as a method, so the event parameter is checked bivariantly and Cloudflare's handler types
+// and Orange's are assignable both ways.
+type EventHandler<EventType> = { handle(event: EventType): unknown }["handle"];
+
 export interface WebSocketValue {
 	readonly bufferedAmount: number;
 	binaryType: "blob" | "arraybuffer";
@@ -25,7 +29,7 @@ export interface WebSocketValue {
 	removeEventListener(type: string, listener: unknown, options?: object | boolean): void;
 	dispatchEvent(event: Event): boolean;
 	close(code?: number, reason?: string): void;
-	send(message: ArrayBuffer | ArrayBufferView | string): void;
+	send(message: ArrayBuffer | ArrayBufferView | Blob | string): void;
 }
 
 export interface WebSocketConstructor {
@@ -69,6 +73,10 @@ interface ListenerRegistration {
 interface PairSocketState {
 	accepted: boolean;
 	allowHalfOpen: boolean;
+	// Bytes of sends the peer has not read yet. Workerd's pump counts a message until the peer
+	// reads it, and not a close frame.
+	// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/web-socket.c%2B%2B#L1071-L1073
+	bufferedAmount: number;
 	binaryType: "blob" | "arraybuffer";
 	coupled: boolean;
 	hibernatable: boolean;
@@ -95,8 +103,13 @@ function releaseOutput(output: OrderedOutput, deliver: () => void): void {
 }
 
 // A pair endpoint gets its ordered output only when a gate first holds one of its frames.
-function releasePairOutput(state: PairSocketState, deliver: () => void): void {
-	const lock = waitForOutputGate();
+function releasePairOutput(
+	state: PairSocketState,
+	deliver: () => void,
+	ready?: Promise<void>,
+): void {
+	const gate = waitForOutputGate();
+	const lock = ready === undefined ? gate : Promise.all([gate, ready]).then(() => undefined);
 	if (lock === undefined && state.output === undefined) {
 		deliver();
 		return;
@@ -394,9 +407,15 @@ function sendPairMessage(socket: WebSocket, message: PairMessage): void {
 	deliverPairMessage(requirePeer(state), message);
 }
 
-function deliverPairMessage(peer: WebSocket, message: PairMessage): void {
+function deliverPairMessage(
+	peer: WebSocket,
+	message: PairMessage,
+	sender?: PairSocketState,
+	byteLength = 0,
+): void {
 	queueMicrotask(() => {
 		enqueuePairEvent(peer, () => {
+			if (sender !== undefined) sender.bufferedAmount -= byteLength;
 			const peerState = pairSockets.get(peer);
 			if (peerState === undefined) return;
 			const data =
@@ -530,6 +549,12 @@ export class WebSocket extends NativeWebSocket {
 	static readonly READY_STATE_CLOSING = NativeWebSocket.CLOSING;
 	static readonly READY_STATE_CLOSED = NativeWebSocket.CLOSED;
 
+	// Event handler attributes, defined on the prototype after the class.
+	declare onopen: EventHandler<Event> | null;
+	declare onmessage: EventHandler<Event & { readonly data: unknown }> | null;
+	declare onclose: EventHandler<Event & { readonly code: number; readonly reason: string; readonly wasClean: boolean }> | null;
+	declare onerror: EventHandler<ErrorEvent> | null;
+
 	// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/api/web-socket.c%2B%2B#L457-L466
 	constructor(url: string | URL, protocols?: string | string[]) {
 		if (!URL.canParse(String(url))) {
@@ -546,9 +571,10 @@ export class WebSocket extends NativeWebSocket {
 	}
 
 	get bufferedAmount(): number {
-		return pairState(this) === undefined
+		const state = pairState(this);
+		return state === undefined
 			? Number(nativeMember(this, "bufferedAmount"))
-			: 0;
+			: state.bufferedAmount;
 	}
 
 	get binaryType(): "blob" | "arraybuffer" {
@@ -664,7 +690,7 @@ export class WebSocket extends NativeWebSocket {
 		for (const dispatch of queued) dispatch();
 	}
 
-	send(message: ArrayBuffer | ArrayBufferView | string): void {
+	send(message: ArrayBuffer | ArrayBufferView | Blob | string): void {
 		const state = pairState(this);
 		if (state === undefined) {
 			// A connecting socket throws synchronously, so only an open socket's frames queue.
@@ -692,8 +718,28 @@ export class WebSocket extends NativeWebSocket {
 			throw new TypeError("Can't call WebSocket send() after close().");
 		}
 		const peer = requirePeer(state);
+		// A Blob goes as a binary message, in order with the sends around it. Its bytes can only be
+		// read asynchronously in Node.js, so later sends wait behind it.
+		// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/web-socket.c%2B%2B#L132-L150
+		if (message instanceof Blob) {
+			let bytes = new ArrayBuffer(0);
+			const read = message.arrayBuffer().then((buffer) => {
+				bytes = buffer;
+			});
+			const byteLength = message.size;
+			state.bufferedAmount += byteLength;
+			releasePairOutput(
+				state,
+				() => deliverPairMessage(peer, bytes, state, byteLength),
+				read,
+			);
+			return;
+		}
 		const copied = copyMessage(message);
-		releasePairOutput(state, () => deliverPairMessage(peer, copied));
+		const byteLength =
+			typeof copied === "string" ? Buffer.byteLength(copied) : copied.byteLength;
+		state.bufferedAmount += byteLength;
+		releasePairOutput(state, () => deliverPairMessage(peer, copied, state, byteLength));
 	}
 
 	close(code?: number, reason?: string): void {
@@ -749,6 +795,7 @@ function createPairSocket(): WebSocket {
 	pairSockets.set(value, {
 		accepted: false,
 		allowHalfOpen: false,
+		bufferedAmount: 0,
 		binaryType: "blob",
 		coupled: false,
 		hibernatable: false,
@@ -787,6 +834,13 @@ function webSocketRequestResponsePairValue(
 		throw new TypeError("Illegal invocation");
 	}
 	return value;
+}
+
+// onopen, onmessage, onclose and onerror are event handler attributes, as on workerd: they read
+// null until set, a non-object clears them, and a handler runs at its place among the listeners.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/web-socket.h#L308-L333
+for (const type of ["open", "message", "close", "error"]) {
+	defineEventHandlerAttribute(WebSocket.prototype, type);
 }
 
 export class WebSocketRequestResponsePair {

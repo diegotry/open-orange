@@ -1,9 +1,9 @@
 {
 	"schemaVersion": 1,
 	"source": {
-		"apiInventorySha256": "8d7e84062544558d50da8bb2ccf33492dff11a0659de305987513136a9a279cc",
-		"compatibilityDate": "2026-09-03",
-		"workerdVersion": "1.20260903.1"
+		"apiInventorySha256": "39de62867f0676ed1453e343e2a28359e261ede535f8b6259ce8d96d6f1c30bf",
+		"compatibilityDate": "2026-11-27",
+		"workerdVersion": "1.20261127.1"
 	},
 	"globals": [
 		{
@@ -182,7 +182,7 @@
 				{
 					"kind": "class",
 					"signatureHashes": [
-						"366a153af4f95e897764e21c91a5426c3ff21d522f848f9201be98aea20fcd31"
+						"758201e6aa3a813e4a7196a9df8026cd195e148d9b24f1a8325d4492e91acfc9"
 					]
 				}
 			],
@@ -259,7 +259,7 @@
 				{
 					"kind": "class",
 					"signatureHashes": [
-						"4c928aa50c5180242057be94d2b3bda9f60a4a19bd80f6aa052b732958871f4f"
+						"a245cf2906f126aa1c7ee6ef85a14fecb703eaf0e3996d2a7b7bd7b630859cda"
 					]
 				}
 			],
@@ -279,9 +279,9 @@
 		{
 			"declarations": [
 				{
-					"kind": "class",
+					"kind": "var",
 					"signatureHashes": [
-						"a1793405fbd1fd6e32f70f10c0ff664a04a41df8bf8e9044a68a9e219e219460"
+						"3ccb369d806f6a1bda2aa9fd00f444daa2c2477513b01fcd7986c6264c8f4b27"
 					]
 				}
 			],
@@ -457,7 +457,7 @@
 				{
 					"kind": "class",
 					"signatureHashes": [
-						"7f9eb984c3c3b2e2feb9b7a6f03ac767468c0d29eca7517574886bc0cf1db52a"
+						"227fda2e77497d4d444b2fa9bdaac3e1f9032394dc2015cc03f1a4d0ff5abe79"
 					]
 				}
 			],
@@ -745,7 +745,7 @@
 				{
 					"kind": "class",
 					"signatureHashes": [
-						"8fc7280259359503802d17cfdbdb639195e14d1bc7d963005e7a08b4f099946c"
+						"8d647560b7d3cee20fc0c3bbe769be28b4bf7f757975ab5e9dab165a29eb2f3f"
 					]
 				}
 			],
@@ -811,7 +811,7 @@
 				{
 					"kind": "class",
 					"signatureHashes": [
-						"37b34154272307bcd5958a5b01793e1de5f24d00b5648f9a8431d144ede049a5"
+						"9b0fcc98d3c210f92212f7e00d7dbfd8eb4c7cc62a752b979438dd71b1a4df03"
 					]
 				}
 			],
@@ -822,7 +822,7 @@
 				{
 					"kind": "class",
 					"signatureHashes": [
-						"10a07c717e7071cd78e936661763279cca0e393ab4756281a456dda028200a08"
+						"3ab8afdfa28f944c0931b5a01c7f547915a726a71ffddc152e25632f2b006f7e"
 					]
 				}
 			],
@@ -833,7 +833,7 @@
 				{
 					"kind": "class",
 					"signatureHashes": [
-						"a0db120bb006de3d4303aaf84c6f3cf71d5687e612a4f2106b5f4aebc99f902d"
+						"031311f9b6587dd949d7890ba081967c3cfe241b09c1987caef34c287527f952"
 					]
 				}
 			],

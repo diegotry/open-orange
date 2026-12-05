@@ -46,6 +46,17 @@ test("generates and freshness-checks self-contained Worker types", async () => {
 		assert.match(content, /Runtime types generated with workerd@/);
 		assert.match(content, /Begin OpenOrange extension types/);
 		assert.match(content, /readonly orange: \{\n\t\t\/\*\* Copies the object/);
+		assert.match(content, /interface GlobalProps \{\n\t\tmainModule: typeof import\(/, "ctx.exports types come from the main module");
+
+		const withoutMainModulePath = join(directory, "without-main-module.d.ts");
+		assert.equal(
+			await runOrange(
+				["types", withoutMainModulePath, "--config", configPath, "--include-main-module=false"],
+				captureIo().io,
+			),
+			0,
+		);
+		assert.doesNotMatch(await readFile(withoutMainModulePath, "utf8"), /interface GlobalProps \{\n\t\tmainModule: typeof import\(/);
 
 		const current = captureIo();
 		assert.equal(

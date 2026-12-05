@@ -26,7 +26,7 @@
 		"@types/node": "24.3.0",
 		"tsx": "4.20.5",
 		"typescript": "5.9.3",
-		"workerd": "1.20260903.1",
-		"wrangler": "4.129.0"
+		"workerd": "1.20261127.1",
+		"wrangler": "4.169.1"
 	}
 }

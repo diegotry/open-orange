@@ -122,6 +122,8 @@ function traceEvent(event: TraceEventRecord): object {
 				...(event.response === undefined ? {} : { response: { status: event.response.status } }),
 			};
 		}
+		case "jsrpc":
+			return { rpcMethod: event.rpcMethod };
 		case "queue":
 			return { batchSize: event.batchSize, queue: event.queue };
 		case "scheduled":

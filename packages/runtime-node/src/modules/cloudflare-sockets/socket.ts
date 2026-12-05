@@ -617,12 +617,14 @@ export function connectInProcess(
 	});
 	let server: Socket | undefined;
 	const accept = (): Socket => {
-		// The handler's socket sees the address the caller connected to.
+		// The handler's socket sees the address the caller connected to. It is
+		// half-open: the peer ending its side does not end the handler's reply.
+		// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/global-scope.c%2B%2B#L422-L429
 		server = createSocket({
 			connection: serverEnd,
 			info: { localAddress: parsed.address },
 			opened: Promise.resolve(),
-			options: undefined,
+			options: { allowHalfOpen: true },
 			parsed,
 			secureTransport: "off",
 			transferred: false,

@@ -1,8 +1,17 @@
 import { defineEventHandlerAttribute } from "./global-scope.js";
 import { AbortController, AbortSignal } from "./native.js";
 
+// workerd makes the default abort and timeout reasons from DISCONNECTED
+// exceptions, which exceptionToJs() marks `retryable`.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/jsg/util.c%2B%2B#L187-L192
+function markRetryable(reason: unknown): void {
+	if (typeof reason === "object" && reason !== null) Reflect.set(reason, "retryable", true);
+}
+
 function defaultAbortReason(): DOMException {
-	return new DOMException("The operation was aborted", "AbortError");
+	const reason = new DOMException("The operation was aborted", "AbortError");
+	markRetryable(reason);
+	return reason;
 }
 
 // workerd turns an abort reason into a native exception when the signal
@@ -46,5 +55,14 @@ export function installAbortReasonDefaults(): void {
 		const value = reason === undefined ? defaultAbortReason() : reason;
 		deriveAbortException(value);
 		return Reflect.apply(nodeSignalAbort, AbortSignal, [value]);
+	};
+	// Node aborts the signal with its own TimeoutError. The first listener
+	// marks it before Worker listeners run.
+	// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/basics.c%2B%2B#L785-L804
+	const nodeSignalTimeout = AbortSignal.timeout;
+	AbortSignal.timeout = function (milliseconds: number): AbortSignal {
+		const signal: AbortSignal = Reflect.apply(nodeSignalTimeout, AbortSignal, [milliseconds]);
+		signal.addEventListener("abort", () => markRetryable(signal.reason), { once: true });
+		return signal;
 	};
 }

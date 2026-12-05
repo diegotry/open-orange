@@ -227,8 +227,20 @@ export async function upstream(
 				.filter(([key]) => key.startsWith(`${id} > `))
 				.map(([key, reason]) => [key.slice(id.length + 3), reason]),
 		);
+	const flagCellPatterns = Object.keys(pin.flagCells).map((pattern) => new RegExp(pattern));
+	const unusedFlagCells = Object.keys(pin.flagCells).filter(
+		(pattern) => !sources.files.some((file) => new RegExp(pattern).test(file.id)),
+	);
+	if (unusedFlagCells.length > 0) {
+		throw new Error(`upstream.json flagCells match no file in workerd ${pin.tag}: ${unusedFlagCells.join(", ")}`);
+	}
+	const isFlagCell = (id: string) => flagCellPatterns.some((pattern) => pattern.test(id));
+	const skippedFlagCells = sources.files.filter((file) => isFlagCell(file.id)).length;
+	if (skippedFlagCells > 0) {
+		io.error(`skipping ${skippedFlagCells} flag-cell files (upstream.json flagCells)`);
+	}
 	const files = sources.files.filter(
-		(file) => filter === undefined || filter.test(file.id),
+		(file) => !isFlagCell(file.id) && (filter === undefined || filter.test(file.id)),
 	);
 	if (files.length === 0) {
 		throw new Error(

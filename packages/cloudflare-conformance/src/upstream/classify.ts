@@ -60,7 +60,13 @@ export const NODE_AREA = "Node.js compat";
 export const NOT_SUPPORTED_CAUSE = "Not supported";
 export const UNGUARANTEED_CAUSE = "Relies on behavior Cloudflare does not guarantee";
 
+// Suites under workerd's src/tests are named by their top directory: `tests-streams--piping-cpp`.
 const AREAS: ReadonlyArray<readonly [string, RegExp]> = [
+	["Streams", /^tests-streams--/],
+	["Fetch, HTTP, sockets", /^tests-events--eventsource/],
+	["RPC + entrypoints", /^tests-serialization--rpc/],
+	[NODE_AREA, /^tests-node--/],
+	["Web platform", /^tests-/],
 	[
 		"Durable Objects",
 		/^synthetic--|^api-tests--(actor|sql|sync-kv|delete-all|websocket-hibernation|.*alarm|durable-object|storage|hibernat|.*-do-|do-)/,
@@ -113,7 +119,8 @@ function classifyFailure(
 			"Orange rejects plain-class DOs. CF accepts them.",
 		];
 	}
-	if (/workerd:(unsafe|test)|gc is not defined/.test(error + boot)) {
+	// CloneableTestBox and CloneableTestError exist only under workerd's expose_serialization_test_class flag.
+	if (/workerd:(unsafe|test)|gc is not defined|CloneableTest(Box|Error) is not defined/.test(error + boot)) {
 		return [INFRA_CAUSE, "Needs a workerd test-only module or global."];
 	}
 	if (

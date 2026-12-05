@@ -87,16 +87,17 @@ $ curl localhost:8787
 
 **Status:** Partial. Events travel through Rivet Durable Streams.
 
-- **Works:** `tail()` gets a `TraceItem` for each `fetch`, service binding `fetch()`, `scheduled`, and `queue` event, with its logs, exceptions, and outcome as in workerd.
+- **Works:** `tail()` gets a `TraceItem` for each `fetch`, service binding `fetch()`, JS RPC call to an entrypoint, `scheduled`, and `queue` event, with its logs, exceptions, and outcome as in workerd.
 - **Differs:** Events wait for a consumer that is not running, for up to 7 days. Cloudflare drops them.
-- **Missing:** Traces of Durable Object, JS RPC, `connect()`, alarm, and WebSocket events, and `streaming_tail_consumers`.
+- **Missing:** Traces of Durable Object, `connect()`, alarm, and WebSocket events, and `streaming_tail_consumers`.
 - **Migration:** Not needed. Cloudflare keeps no tail events to move.
 
 | Feature | Status | Notes |
 | --- | --- | --- |
 | `tail()` on the default export | Supported | Also `tail(events)` on a `WorkerEntrypoint` class. |
 | `fetch`, service binding `fetch()`, `scheduled`, and `queue` events | Supported | |
-| Durable Object events, JS RPC calls, `connect()`, alarms, and WebSocket events | Not supported | Not traced. |
+| JS RPC calls to an entrypoint | Supported | `event.rpcMethod` names the method. |
+| Durable Object events, `connect()`, alarms, and WebSocket events | Not supported | Not traced. |
 | `logs`, `exceptions`, `outcome`, and `errorInfo` | Supported | As in workerd. |
 | Redacted request headers and URLs | Supported | As in workerd. `request.getUnredacted()` returns the original values. |
 | `wallTime` | Supported | The event's wall time in milliseconds. |

@@ -283,6 +283,8 @@ export interface RuntimeStartMessage {
 	deploymentIdentity: string;
 	// The `request_signal_passthrough` compatibility flag.
 	requestSignalPassthrough?: boolean;
+	// The `no_temporal` compatibility flag.
+	noTemporal?: boolean;
 	// `orange serve`: request.url takes its scheme from X-Forwarded-Proto.
 	trustForwardedProto?: boolean;
 	// The parent logs each request (`orange dev`), so the runtime sends a "request" message for each.
