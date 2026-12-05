@@ -285,6 +285,7 @@ export async function spawnRuntime(
 		host: options.host,
 		...(options.requestSignalPassthrough === true ? { requestSignalPassthrough: true } : {}),
 		...(options.trustForwardedProto === true ? { trustForwardedProto: true } : {}),
+		...(options.onRequest === undefined ? {} : { reportRequests: true }),
 		moduleRewrites: { ...runtimeModuleRewrites() },
 		normalizedConfiguration: options.normalizedConfiguration,
 		port: options.port,

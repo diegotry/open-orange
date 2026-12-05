@@ -285,6 +285,8 @@ export interface RuntimeStartMessage {
 	requestSignalPassthrough?: boolean;
 	// `orange serve`: request.url takes its scheme from X-Forwarded-Proto.
 	trustForwardedProto?: boolean;
+	// The parent logs each request (`orange dev`), so the runtime sends a "request" message for each.
+	reportRequests?: boolean;
 	durableObjectManifest?: RuntimeDurableObjectManifest;
 	host: string;
 	// Where `cloudflare:*` and workerd-specific `node:*` imports resolve, for

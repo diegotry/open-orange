@@ -202,6 +202,9 @@ function createNamespaceFingerprint(namespaceKey: string): string {
 		.digest("hex");
 }
 
+// How many named IDs each namespace keeps. An entry is a name and 64 hex digits.
+const maxCachedNamedIds = 4096;
+
 function signId(bytes: Buffer, namespaceKey: string): Buffer {
 	return createHmac("sha256", namespaceKey)
 		.update("open-orange-durable-object-id\0")
@@ -239,6 +242,9 @@ export function createDurableObjectIdScope(
 		);
 	}
 	const namespaceFingerprint = createNamespaceFingerprint(options.namespaceKey);
+	// The hex ID of each recently named object, most recently used last. A name always gets the
+	// same ID, and hashing it costs a SHA-256 and an HMAC on every call.
+	const namedIds = new Map<string, string>();
 
 	function validateJurisdiction(
 		jurisdiction: DurableObjectJurisdiction | undefined,
@@ -280,6 +286,12 @@ export function createDurableObjectIdScope(
 			// workerd converts the name with ToString, so idFromName(5) names "5".
 			const name = `${rawName}`;
 			const jurisdiction = options.jurisdiction;
+			const cached = namedIds.get(name);
+			if (cached !== undefined) {
+				namedIds.delete(name);
+				namedIds.set(name, cached);
+				return createId(cached, namespaceFingerprint, jurisdiction, name);
+			}
 			const bytes = Buffer.alloc(32);
 			bytes[0] = namedIdFlag | jurisdictionCode(jurisdiction);
 			const digest = createHash("sha256")
@@ -292,12 +304,10 @@ export function createDurableObjectIdScope(
 				.digest();
 			digest.copy(bytes, 1, 0, namespaceProofOffset - 1);
 			signId(bytes, options.namespaceKey).copy(bytes, namespaceProofOffset);
-			return createId(
-				bytes.toString("hex"),
-				namespaceFingerprint,
-				jurisdiction,
-				name,
-			);
+			const hex = bytes.toString("hex");
+			namedIds.set(name, hex);
+			if (namedIds.size > maxCachedNamedIds) namedIds.delete(namedIds.keys().next().value!);
+			return createId(hex, namespaceFingerprint, jurisdiction, name);
 		},
 		// Workerd restores a persisted name onto an ID parsed from its string form.
 		// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/server/actor-id-impl.c%2B%2B#L89-L96

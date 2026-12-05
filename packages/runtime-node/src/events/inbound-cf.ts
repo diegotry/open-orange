@@ -2,9 +2,10 @@ import type { IncomingMessage } from "node:http";
 
 // Local dev has no Cloudflare edge, so every inbound request gets the same
 // placeholder request.cf object that Miniflare uses when it cannot download
-// the real one.
+// the real one. Each request gets its own copy, built fresh, which costs less than a
+// structuredClone() of one shared object.
 // https://github.com/cloudflare/workers-sdk/blob/be87ff0382c53a294e948e49419d25d653c50e86/packages/miniflare/src/cf.ts#L55-L108
-const fallbackCf = {
+const fallbackCf = () => ({
 	asOrganization: "",
 	asn: 395747,
 	botManagement: {
@@ -55,11 +56,11 @@ const fallbackCf = {
 		certVerified: "NONE",
 	},
 	tlsVersion: "TLSv1.3",
-} as const;
+});
 
 export function inboundRequestCf(request: IncomingMessage): Record<string, unknown> {
 	return {
-		...structuredClone(fallbackCf),
+		...fallbackCf(),
 		httpProtocol: `HTTP/${request.httpVersion}`,
 	};
 }
