@@ -7,6 +7,7 @@ import {
 	type OutputGate,
 	runWithOutputGate,
 } from "../../internal/output-gate.js";
+import { runInDurableObject } from "../../internal/durable-object-event.js";
 import type { RivetActorConnection } from "../../internal/rivetkit.js";
 import { runWithWorkerTmp, WorkerTmp } from "../../internal/worker-tmp.js";
 import { cancelTimers, observeTimers } from "../../globals/timers.js";
@@ -358,12 +359,14 @@ export class DurableObjectStateController {
 
 	/**
 	 * Runs object code with the object's /tmp and under its output gate, so outgoing fetches, RPC
-	 * calls, and WebSocket messages wait for the confirmed writes made before them.
+	 * calls, and WebSocket messages wait for the confirmed writes made before them. It also marks
+	 * the object as the running event, for waitUntil() from cloudflare:workers.
 	 */
 	runInObject<Result>(operation: () => Result): Result {
 		const database = this.#database;
-		if (database === undefined) return runWithWorkerTmp(this.#tmp, operation);
-		return runWithWorkerTmp(this.#tmp, () => runWithOutputGate(database.outputGate, operation));
+		const inObject = (): Result => runInDurableObject(this, operation);
+		if (database === undefined) return runWithWorkerTmp(this.#tmp, inObject);
+		return runWithWorkerTmp(this.#tmp, () => runWithOutputGate(database.outputGate, inObject));
 	}
 
 	/** Stops the object and resolves once its open turn committed. */

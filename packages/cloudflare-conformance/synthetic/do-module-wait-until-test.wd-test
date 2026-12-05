@@ -1,0 +1,23 @@
+using Workerd = import "/workerd/workerd.capnp";
+
+const config :Workerd.Config = (
+  services = [
+    (name = "main", worker = .mainWorker),
+    (name = "TEST_TMPDIR", disk = (writable = true)),
+  ],
+);
+
+const mainWorker :Workerd.Worker = (
+  compatibilityFlags = ["nodejs_compat", "rpc"],
+  modules = [
+    (name = "worker", esModule = embed "do-module-wait-until-test.js"),
+  ],
+  durableObjectNamespaces = [
+    (className = "TestDurableObject", uniqueKey = "c1c2c3c4c5c6c7c8c9d0d1d2d3d4d5d6", enableSql = true),
+  ],
+  durableObjectStorage = (localDisk = "TEST_TMPDIR"),
+  bindings = [
+    (name = "ns", durableObjectNamespace = "TestDurableObject"),
+    (name = "CALLEE", service = (name = "main", entrypoint = "Callee")),
+  ],
+);

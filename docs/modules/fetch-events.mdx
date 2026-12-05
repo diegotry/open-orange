@@ -91,7 +91,7 @@ Hello from /hello
 | `ctx.cache` and `ctx.access` | Not supported | `undefined`, as in local workerd. |
 | `env` and `exports` from `cloudflare:workers` | Supported | Follow workerd. See [`cloudflare:workers`](#cloudflareworkers). |
 | `withEnv()`, `withExports()`, and `withEnvAndExports()` | Supported | Override the importable `env` and `exports` for a callback. |
-| `waitUntil()` from `cloudflare:workers` | Supported | Registers the promise on the running event. At module scope it throws workerd's `Disallowed operation called within global scope` error. |
+| `waitUntil()` from `cloudflare:workers` | Supported | Registers the promise on the running event, including a Durable Object's `fetch()`, RPC methods, and `alarm()`. At module scope it throws workerd's `Disallowed operation called within global scope` error. |
 | `WorkerEntrypoint` | Supported | A base class that stores `ctx` and `env`. |
 | The `disallow_importable_env` flag | Not supported | Orange does not read it. |
 

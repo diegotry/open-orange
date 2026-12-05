@@ -2,6 +2,7 @@ import {
 	currentExecutionContext,
 	type ExecutionContext,
 } from "../../context.js";
+import { currentDurableObject } from "../../internal/durable-object-event.js";
 
 // Base class for named and default entrypoint classes. workerd stores the
 // constructor arguments as `this.ctx` and `this.env`.
@@ -39,9 +40,17 @@ export function isWorkerEntrypointClass(
 }
 
 // Registers background work on the event that is running, like
-// `ctx.waitUntil()`, for code that has no `ctx` at hand.
+// `ctx.waitUntil()`, for code that has no `ctx` at hand. workerd adds it to the current IoContext,
+// so a Durable Object's fetch(), RPC methods and alarm() count, and the work goes to the object.
+// A Worker event that an object calls runs outside the object's event.
 // https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/cloudflare/workers.ts#L156
+// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/api/workers-module.c%2B%2B#L55-L59
 export function waitUntil(promise: Promise<unknown>): void {
+	const object = currentDurableObject();
+	if (object !== undefined) {
+		object.waitUntil(promise);
+		return;
+	}
 	const context = currentExecutionContext();
 	if (context === undefined) {
 		throw new Error(

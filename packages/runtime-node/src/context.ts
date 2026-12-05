@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { runOutsideDurableObject } from "./internal/durable-object-event.js";
 import { runOutsideOutputGate } from "./internal/output-gate.js";
 import { runWithWorkerTmp, WorkerTmp } from "./internal/worker-tmp.js";
 import { mapVirtualHost } from "./internal/virtual-hosts.js";
@@ -57,7 +58,7 @@ export function runInExecutionContext<Result>(
 	const state = contextStates.get(context);
 	if (state === undefined) throw new TypeError("Illegal invocation");
 	return currentContext.run(context, () =>
-		runWithWorkerTmp(state.tmp, () => runOutsideOutputGate(callback)),
+		runWithWorkerTmp(state.tmp, () => runOutsideDurableObject(() => runOutsideOutputGate(callback))),
 	);
 }
 

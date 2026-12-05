@@ -3450,14 +3450,18 @@
 			"name": "cloudflare:workers waitUntil()",
 			"status": "supported",
 			"cloudflare": "Registers background work on the current invocation without ctx.",
-			"orange": "Adds the promise to the current execution context. Outside a request, throws the workerd Disallowed operation called within global scope error.",
+			"orange": "Adds the promise to the running event: a Durable Object's fetch(), RPC method or alarm() when one is running, else the Worker event. Outside an event, throws the workerd Disallowed operation called within global scope error.",
 			"notes": "None.",
-			"unverified": "No upstream test calls the module-level waitUntil().",
+			"unverified": "No upstream test calls the module-level waitUntil(). synthetic--do-module-wait-until-test covers it on workerd and Orange.",
 			"evidence": [
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/modules/cloudflare-workers/worker-entrypoint.ts",
-					"lines": "41-52"
+					"lines": "42-61"
+				},
+				{
+					"kind": "code",
+					"path": "packages/cloudflare-conformance/synthetic/do-module-wait-until-test.js"
 				}
 			]
 		},
