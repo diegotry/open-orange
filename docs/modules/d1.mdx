@@ -287,6 +287,7 @@ parser has no `LIMIT` on `DELETE` and `UPDATE`, with or without `RETURNING` and
 | `D1_ERROR: no such table: <name>` | The migrations have not run on this database | Run `orange d1 migrations apply DB`, or add `--remote` for the deployed database. |
 | `D1_ERROR: near "LIMIT": syntax error` | `DELETE ... LIMIT` or `UPDATE ... LIMIT` | Use the subquery under [Compatibility](#compatibility). |
 | `D1_ERROR: no such function: cos` | SQLite math functions are not in this build | Compute in JavaScript, or store the value in a column. |
+| ``No `orange serve` node connected to the Rivet Engine at <host> in time, so the remote D1 database could not run.`` | `--remote` waited for a node to run the database, and none connected before the Engine's gateway timed out (about 47 s) | Start the deployment, then run the command again. A deploy can run the command while its nodes start: it waits for the first one. |
 | `D1_ERROR: The D1 database could not answer (status <n>): <group>.<code>: ...` | The database's actor could not be reached | Check the Rivet Engine and the runner. |
 | `This D1 database has an unfinished copy from Cloudflare, so Orange won't serve its partial data.` | An `orange migrate d1` stopped before it ended | Finish it with `orange migrate d1`, or replace the copy with `orange migrate d1 --replace`. See [Migrate from Cloudflare](../migrate#5-move-d1-databases). |
 

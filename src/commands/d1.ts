@@ -15,6 +15,7 @@ import { rivetNamespaceOf } from "./serve.js";
 import { booleanValue, optionValue, splitOption } from "./arguments.js";
 import { splitSqlQuery } from "./d1-sql.js";
 import { isRecord } from "../unknown-values.js";
+import { primaryRivetPoolName } from "../../packages/runtime-node/src/session/workers.js";
 import { resolveClusterTarget } from "./rivet-account.js";
 import { createRivetCloudClient } from "./rivet-cloud-api.js";
 
@@ -199,6 +200,36 @@ async function remoteEndpoint(cloudApi: string | undefined): Promise<string> {
 	return endpoint.href.replace(/\/$/, "");
 }
 
+// The database actor of a remote database runs on an `orange serve` node. With none connected, the
+// Engine holds the query until a node connects or its gateway times out (about 47 s). A deploy that
+// starts its nodes while it migrates relies on that wait, so the CLI keeps it: it only says why it
+// waits, and names the cause when the wait ends without a node. Undefined means the Engine could
+// not list the pool's nodes (an older Engine, or an error), and the CLI says nothing extra.
+// https://github.com/rivet-dev/rivet/blob/eb854e20db938d488658fbb328afeb761a3012da/engine/packages/api-public-shim/src/routes.rs#L235-L312
+async function hasConnectedNode(endpoint: string): Promise<boolean | undefined> {
+	const engine = new URL(endpoint);
+	const url = new URL(`/pools/${encodeURIComponent(primaryRivetPoolName)}/nodes`, engine.origin);
+	url.searchParams.set("namespace", rivetNamespaceOf(endpoint));
+	const token = engine.password.length > 0 ? decodeURIComponent(engine.password) : process.env.RIVET_TOKEN;
+	let body: unknown;
+	try {
+		const response = await fetch(url, {
+			headers: token === undefined ? {} : { authorization: `Bearer ${token}` },
+			signal: AbortSignal.timeout(10_000),
+		});
+		if (!response.ok) return undefined;
+		body = await response.json();
+	} catch {
+		return undefined;
+	}
+	if (!isRecord(body) || !Array.isArray(body.nodes)) return undefined;
+	if (isRecord(body.pagination) && typeof body.pagination.cursor === "string") return true;
+	return body.nodes.some((node) => isRecord(node) && node.connected === true);
+}
+
+// The message that bindings/d1/database.ts gives when the Engine's gateway timed out.
+const gatewayTimeout = /could not answer \(status 504\): guard\.request_timeout/;
+
 // A remote database is the one that `orange serve` reads from the Engine. The
 // runtime then only calls the Engine, and the deployed runner hosts the
 // database actor.
@@ -210,6 +241,12 @@ async function openDatabase(
 	cloudApi: string | undefined,
 ): Promise<DatabaseConnection> {
 	const endpoint = remote ? await remoteEndpoint(cloudApi) : undefined;
+	const engineHost = endpoint === undefined ? undefined : new URL(endpoint).host;
+	if (endpoint !== undefined && (await hasConnectedNode(endpoint)) === false) {
+		process.stderr.write(
+			`No \`orange serve\` node is connected to the Rivet Engine at ${engineHost} yet. Waiting for one to run the remote D1 database.\n`,
+		);
+	}
 	const temporaryDirectory = await mkdtemp(join(tmpdir(), "open-orange-d1-"));
 	let runtime: RuntimeProcess | undefined;
 	try {
@@ -255,6 +292,16 @@ async function openDatabase(
 			const body: unknown = await response.json();
 			if (!response.ok) {
 				const message = isRecord(body) ? body.error : undefined;
+				if (
+					endpoint !== undefined &&
+					typeof message === "string" &&
+					gatewayTimeout.test(message) &&
+					(await hasConnectedNode(endpoint)) === false
+				) {
+					throw new ExpectedFailure(
+						`No \`orange serve\` node connected to the Rivet Engine at ${engineHost} in time, so the remote D1 database could not run. Start the deployment, then run this command again.`,
+					);
+				}
 				throw new Error(typeof message === "string" ? message : "D1 query failed");
 			}
 			if (!Array.isArray(body) || !body.every(isQueryResult)) {

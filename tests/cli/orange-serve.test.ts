@@ -791,8 +791,23 @@ test("orange d1 migrations apply --remote migrates the linked cluster's database
 		assert.equal(login.code, 0, login.output);
 		const link = await orange(["link", "--cluster", cluster]);
 		assert.equal(link.code, 0, link.output);
+
+		// No node runs the database: the command waits for one, as a deploy that starts its nodes
+		// while it migrates needs, then names the cause instead of a gateway timeout.
+		const select = ["d1", "execute", "DB", "--remote", "--command", "select 1 as one"];
+		const noNode = await orange(select);
+		assert.equal(noNode.code, 1, noNode.output);
+		assert.match(noNode.output, /No `orange serve` node is connected to the Rivet Engine at .* yet\. Waiting for one/);
+		assert.match(noNode.output, /No `orange serve` node connected to the Rivet Engine at .* in time, so the remote D1 database could not run/);
+		assert.doesNotMatch(noNode.output, /Looks like a bug/);
+
+		// A node that connects while the command waits runs it.
 		const port = await freePort();
+		const waiting = orange(select);
 		serve = await startServe(project.directory, engine.endpoint, port);
+		const served = await waiting;
+		assert.equal(served.code, 0, served.output);
+		assert.match(served.output, /"one": 1|│ 1 /);
 		const before = await fetch(`http://127.0.0.1:${port}/comments`);
 		assert.equal(before.status, 500, "the table does not exist before the migrations");
 
