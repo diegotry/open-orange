@@ -3,14 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { stop as stopEsbuild } from "esbuild";
-
 import { ExpectedFailure, failureExitCode } from "../cli/issue-report.js";
 import type { Theme } from "../cli/theme.js";
-import { loadWranglerConfiguration } from "../config/load-wrangler.js";
 import { resolveDeploymentStorage } from "../runtime/deployment.js";
 import { spawnRuntime } from "../runtime/spawn.js";
-import { bundleForServe, serveSession } from "../serve/session.js";
+import { prepareServeInChild } from "../serve/prepare.js";
+import { serveSession } from "../serve/session.js";
 
 export interface ServeCommandIo {
 	error(message: string): void;
@@ -18,8 +16,7 @@ export interface ServeCommandIo {
 }
 
 const defaultPort = 8080;
-/** Set in an `orange deploy` image whose custom build ran on the machine that deployed. */
-export const customBuildDoneVariable = "ORANGE_CUSTOM_BUILD_DONE";
+export { customBuildDoneVariable } from "../serve/prepare.js";
 
 export function renderServeHelp(theme: Theme): string {
 	const option = (flags: string, description: string): string =>
@@ -80,89 +77,96 @@ async function executeServeCommand(
 		throw new ExpectedFailure(`orange serve received an invalid port: ${values.port ?? process.env.PORT}. Use a number from 0 to 65535.`);
 	}
 	const configPaths: (string | undefined)[] = values.config === undefined || values.config.length === 0 ? [undefined] : values.config;
-	const configs = [];
-	for (const configPath of configPaths) {
-		const loaded = await loadWranglerConfiguration({
-			deployed: true,
-			runnerEnvironment: process.env,
-			useRedirectIfAvailable: true,
-			...(configPath === undefined ? {} : { configPath }),
+	const directory = await mkdtemp(join(tmpdir(), "open-orange-serve-"));
+	try {
+		return await serveDeployment(io, directory, {
+			configPaths,
+			endpoint,
 			...(values.env === undefined ? {} : { environment: values.env }),
+			host: values.ip ?? "0.0.0.0",
+			port,
 		});
-		for (const warning of loaded.warnings) io.error(`! ${warning}`);
-		if (loaded.build !== undefined && process.env[customBuildDoneVariable] !== "1") {
-			throw new ExpectedFailure("orange serve does not run custom builds. Build the Worker before the image starts.");
-		}
-		configs.push(loaded);
+	} finally {
+		await rm(directory, { force: true, recursive: true });
 	}
+}
+
+interface ServeDeploymentOptions {
+	configPaths: (string | undefined)[];
+	endpoint: string;
+	environment?: string;
+	host: string;
+	port: number;
+}
+
+async function serveDeployment(io: ServeCommandIo, directory: string, options: ServeDeploymentOptions): Promise<number> {
+	const { endpoint, port } = options;
+	// A short-lived child reads the configuration and bundles, so this process does not hold the
+	// memory of either while it serves.
+	const { bundles, configs, warnings } = await prepareServeInChild({
+		configPaths: options.configPaths,
+		directory,
+		...(options.environment === undefined ? {} : { environment: options.environment }),
+	});
+	for (const warning of warnings) io.error(`! ${warning}`);
 	if (configs.length > 1) {
-		const directory = await mkdtemp(join(tmpdir(), "open-orange-serve-"));
-		try {
-			return await serveSession({
-				configs,
-				directory,
-				endpoint,
-				error: (message) => io.error(message),
-				host: values.ip ?? "0.0.0.0",
-				log: (message) => io.log(message),
-				namespace: rivetNamespaceOf(endpoint),
-				port,
-			});
-		} finally {
-			await rm(directory, { force: true, recursive: true });
-		}
+		return await serveSession({
+			bundles,
+			configs,
+			endpoint,
+			error: (message) => io.error(message),
+			host: options.host,
+			log: (message) => io.log(message),
+			namespace: rivetNamespaceOf(endpoint),
+			port,
+		});
 	}
 	const [config] = configs;
-	if (config === undefined) throw new Error("orange serve received no Worker configuration");
+	const [bundle] = bundles;
+	if (config === undefined || bundle === undefined) throw new Error("orange serve received no Worker configuration");
 	// The identity derives from the Worker name and environment only, so a
 	// runner on an empty disk finds the same actors.
 	const { deploymentIdentity, rivetStoragePath } = await resolveDeploymentStorage(config);
-	const bundleDirectory = await mkdtemp(join(tmpdir(), "open-orange-serve-"));
-	try {
-		const { additionalModules, bundlePath } = await bundleForServe(config, bundleDirectory);
-		await stopEsbuild();
-		const runtime = await spawnRuntime({
-			...(additionalModules === undefined ? {} : { additionalModules }),
-			...(config.assets === undefined ? {} : { assets: config.assets }),
-			bindingConfigurations: config.bindings,
-			builtAt: new Date(),
-			bundlePath,
-			crons: config.crons,
-			deploymentIdentity,
-			...(config.durableObjects === undefined
-				? {}
-				: { durableObjectManifest: config.durableObjects }),
-			host: values.ip ?? "0.0.0.0",
-			normalizedConfiguration: config.normalizedConfiguration,
-			onDiagnostic: (diagnostic) => io.error(diagnostic.stack ?? diagnostic.message),
-			onFatal: (error) => io.error(error.stack ?? error.message),
-			onWarning: (warning) => io.error(warning.message),
-			port,
-			projectRoot: config.projectRoot,
-			...(config.requestSignalPassthrough ? { requestSignalPassthrough: true } : {}),
-			...(config.noTemporal ? { noTemporal: true } : {}),
+	const { additionalModules, bundlePath } = bundle;
+	const runtime = await spawnRuntime({
+		...(additionalModules === undefined ? {} : { additionalModules }),
+		...(config.assets === undefined ? {} : { assets: config.assets }),
+		bindingConfigurations: config.bindings,
+		builtAt: new Date(),
+		bundlePath,
+		crons: config.crons,
+		deploymentIdentity,
+		...(config.durableObjects === undefined
+			? {}
+			: { durableObjectManifest: config.durableObjects }),
+		host: options.host,
+		normalizedConfiguration: config.normalizedConfiguration,
+		onDiagnostic: (diagnostic) => io.error(diagnostic.stack ?? diagnostic.message),
+		onFatal: (error) => io.error(error.stack ?? error.message),
+		onWarning: (warning) => io.error(warning.message),
+		port,
+		projectRoot: config.projectRoot,
+		...(config.requestSignalPassthrough ? { requestSignalPassthrough: true } : {}),
+		...(config.noTemporal ? { noTemporal: true } : {}),
 		trustForwardedProto: true,
-			queueConsumers: config.queueConsumers,
-			tailConsumers: config.tailConsumers,
-			...(config.workerName === undefined ? {} : { workerName: config.workerName }),
-			rivetEndpoint: endpoint,
-			rivetNamespace: rivetNamespaceOf(endpoint),
-			rivetStoragePath,
-			startupTimeoutMs: 60_000,
-		});
-		io.log(`orange serve listening on http://${runtime.host}:${runtime.port}`);
-		const stop = (): void => {
-			void runtime.stop();
-		};
-		process.once("SIGINT", stop);
-		process.once("SIGTERM", stop);
-		const exit = await runtime.waitForExit();
-		process.off("SIGINT", stop);
-		process.off("SIGTERM", stop);
-		return exit.code ?? (exit.reason === undefined ? 1 : 0);
-	} finally {
-		await rm(bundleDirectory, { force: true, recursive: true });
-	}
+		queueConsumers: config.queueConsumers,
+		tailConsumers: config.tailConsumers,
+		...(config.workerName === undefined ? {} : { workerName: config.workerName }),
+		rivetEndpoint: endpoint,
+		rivetNamespace: rivetNamespaceOf(endpoint),
+		rivetStoragePath,
+		startupTimeoutMs: 60_000,
+	});
+	io.log(`orange serve listening on http://${runtime.host}:${runtime.port}`);
+	const stop = (): void => {
+		void runtime.stop();
+	};
+	process.once("SIGINT", stop);
+	process.once("SIGTERM", stop);
+	const exit = await runtime.waitForExit();
+	process.off("SIGINT", stop);
+	process.off("SIGTERM", stop);
+	return exit.code ?? (exit.reason === undefined ? 1 : 0);
 }
 
 // The endpoint's user name names the namespace. Rivet 3 clusters set RIVET_NAMESPACE instead.

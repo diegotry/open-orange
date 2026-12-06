@@ -1,8 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 
-import { stop as stopEsbuild } from "esbuild";
-
 import { findAdditionalModules } from "../build/additional-modules.js";
 import { bundleWorker, packagedRuleModules } from "../build/bundle-worker.js";
 import { runtimeModuleRewrites } from "../build/rewrite-module-imports.js";
@@ -46,8 +44,9 @@ export async function bundleForServe(config: ResolvedWranglerConfiguration, dire
 }
 
 export interface ServeSessionOptions {
+	/** Each Worker's bundle, in the order of `configs`. */
+	bundles: readonly ServeBundle[];
 	configs: readonly ResolvedWranglerConfiguration[];
-	directory: string;
 	endpoint: string;
 	host: string;
 	namespace: string;
@@ -77,13 +76,7 @@ export async function serveSession(options: ServeSessionOptions): Promise<number
 	const storages = await resolveDeploymentStorages(options.configs);
 	const [primaryStorage] = storages;
 	if (primaryStorage === undefined) throw new Error("orange serve received no Worker configuration");
-	const bundles: ServeBundle[] = [];
-	for (const [index, config] of options.configs.entries()) {
-		bundles.push(await bundleForServe(config, join(options.directory, String(index))));
-	}
-	// esbuild's service process keeps the memory of the largest build, which a small runner
-	// node needs for the Workers.
-	await stopEsbuild();
+	const { bundles } = options;
 	const sessionWorkers: RuntimeSessionWorker[] = options.configs.map((config, index) => ({
 		deploymentIdentity: storages[index]?.deploymentIdentity ?? "",
 		name: config.workerName ?? "",
