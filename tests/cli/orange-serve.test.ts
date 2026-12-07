@@ -625,23 +625,6 @@ test("orange serve with an invalid RIVETKIT_METRICS_PORT exits with an error tha
 	}
 });
 
-test("orange serve refuses a custom build from its preparation child as an expected failure", async () => {
-	const directory = await mkdtemp(join(tmpdir(), "open-orange-serve-build-"));
-	try {
-		await writeFile(join(directory, "worker.js"), "export default { fetch() { return new Response(\"ok\"); } };\n");
-		await writeFile(
-			join(directory, "wrangler.jsonc"),
-			JSON.stringify({ build: { command: "true" }, compatibility_date: "2025-01-01", main: "worker.js", name: "custom-build" }),
-		);
-		const serve = spawnServe(directory, { RIVET_ENDPOINT: "http://default:token@127.0.0.1:1" });
-		assert.equal(await withDeadline(exited(serve.child), "orange serve", 60_000), 1, serve.output());
-		assert.match(serve.output(), /orange serve does not run custom builds\. Build the Worker before the image starts\./);
-		assert.doesNotMatch(serve.output(), /Looks like a bug\?/);
-	} finally {
-		await rm(directory, { force: true, recursive: true });
-	}
-});
-
 test("orange serve without RIVET_ENDPOINT exits with an error that names it", async () => {
 	const project = await copyProject(join(repositoryRoot, "examples", "hello-durable-object"));
 	try {
@@ -1134,7 +1117,7 @@ test("under orange serve, request.url takes the scheme the gateway forwards, and
 	}
 });
 
-// The resident memory of a process alone and with its children, in MiB, from /proc.
+// The resident memory of a process, and of it and its children, in MiB, from /proc.
 async function rssMiB(pid: number): Promise<{ own: number; tree: number }> {
 	const { readFile, readdir } = await import("node:fs/promises");
 	const children = new Map<number, number[]>();
@@ -1159,8 +1142,8 @@ async function rssMiB(pid: number): Promise<{ own: number; tree: number }> {
 // Measured on the devbox, 2026-11-06: 3765 MiB before orange serve dropped the unused inline
 // source map and stopped esbuild after bundling, 1485 MiB after.
 const largeWorkerLimitMiB = 2400;
-// orange serve itself, without its runtime. It reads the configuration and bundles in a child that
-// exits, so it does not hold the memory of either.
+// orange serve itself, without its runtime. It reads the configuration without loading Wrangler,
+// and esbuild writes the bundle, so the bundle never passes through this process.
 const serveParentLimitMiB = 300;
 
 test("a large Worker under orange serve keeps its deployment's memory small", { skip: process.platform !== "linux", timeout: 240_000 }, async () => {

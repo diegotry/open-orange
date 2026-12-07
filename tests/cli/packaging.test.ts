@@ -15,9 +15,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 
 import { PINNED_RIVETKIT_VERSION } from "../../packages/runtime-node/src/internal/rivetkit-build.js";
-import { freePort } from "../harness/free-port.js";
 import { isRecord, stopProjectEngines, waitFor } from "../harness/orange-dev.js";
-import { collectOutput, exited, startStandaloneEngine } from "../harness/orange-serve.js";
 
 const execFileAsync = promisify(execFile);
 const repositoryRoot = new URL("../../", import.meta.url).pathname;
@@ -451,9 +449,6 @@ export default {
 			"utf8",
 		);
 		await mkdir(packDirectory, { recursive: true });
-		// The package build does not clean dist/, so an earlier build's child artifact would be packed
-		// even if this build no longer writes it.
-		await rm(join(repositoryRoot, "dist", "serve-prepare.js"), { force: true });
 		const { stdout: packOutput } = await execFileAsync(
 			process.platform === "win32" ? "npm.cmd" : "npm",
 			["pack", "--json", "--silent", "--pack-destination", packDirectory],
@@ -563,26 +558,6 @@ export default {
 		}
 
 		await runPackedDev(binaryPath("open-orange"), configPath);
-
-		// The packed orange serve reads the configuration and bundles in dist/serve-prepare.js.
-		const engine = await startStandaloneEngine();
-		const port = await freePort();
-		const serve = spawn(binaryPath("orange"), ["serve", "--config", configPath], {
-			env: { ...process.env, PORT: String(port), RIVET_ENDPOINT: engine.endpoint },
-			stdio: ["ignore", "pipe", "pipe"],
-		});
-		const serveOutput = collectOutput(serve);
-		try {
-			await waitFor("the packed orange serve", async () => {
-				if (serve.exitCode !== null) assert.fail(`orange serve exited:\n${serveOutput()}`);
-				const response = await fetch(`http://127.0.0.1:${port}/packed`).catch(() => undefined);
-				return response?.status === 200 && (await response.text()) === "packed-runtime";
-			}, 120_000);
-		} finally {
-			serve.kill("SIGTERM");
-			await exited(serve);
-			await engine.stop();
-		}
 	} finally {
 		await stopProjectEngines(projectDirectory);
 		await rm(directory, { force: true, recursive: true });

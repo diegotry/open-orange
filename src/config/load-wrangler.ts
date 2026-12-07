@@ -422,16 +422,40 @@ export async function loadWranglerApi(): Promise<WranglerApi> {
 		} catch (error: unknown) {
 			throw new ExpectedFailure(error instanceof Error ? error.message : String(error));
 		}
-		// A non-literal import keeps Wrangler's unpublished internal type package
-		// out of Orange's public declarations while using Wrangler's own resolver.
-		const moduleName: string = "wrangler";
-		const moduleValue: unknown = await import(moduleName);
-		if (!isWranglerApi(moduleValue)) {
-			throw new Error("The pinned Wrangler package does not expose its config API");
-		}
-		return moduleValue;
+		// Wrangler's config API is a thin layer over @cloudflare/workers-utils, which reads and
+		// validates configs without loading Wrangler and Miniflare. Only type generation needs
+		// Wrangler itself.
+		const config = await import("@cloudflare/workers-utils/config");
+		const { getVarsForDev } = await import("./dev-vars.js");
+		const logger = {
+			info: (...parts: unknown[]) => console.log(...parts),
+			warn: (...parts: unknown[]) => console.warn(...parts),
+		};
+		const api: WranglerApi = {
+			experimental_readRawConfig: (args, options) => ({
+				rawConfig: config.experimental_readRawConfig(args, options).rawConfig as Record<string, unknown>,
+			}),
+			unstable_readConfig: (args, options) => config.readConfig(args, { ...options, logger }),
+			unstable_convertConfigBindingsToStartWorkerBindings: (configBindings) =>
+				config.convertConfigToBindings(configBindings as never, { usePreviewIds: true }) as Record<string, WranglerBinding>,
+			unstable_getVarsForDev: (configPath, envFiles, vars, env, silent, secrets) =>
+				getVarsForDev(configPath, envFiles, (vars ?? {}) as Record<string, unknown>, env, silent, secrets as { required?: string[] } | undefined),
+			experimental_generateTypes: async (options) => (await importWrangler()).experimental_generateTypes(options),
+		};
+		return api;
 	})();
 	return wranglerApiPromise;
+}
+
+async function importWrangler(): Promise<WranglerApi> {
+	// A non-literal import keeps Wrangler's unpublished internal type package
+	// out of Orange's public declarations while using Wrangler's own resolver.
+	const moduleName: string = "wrangler";
+	const moduleValue: unknown = await import(moduleName);
+	if (!isWranglerApi(moduleValue)) {
+		throw new Error("The pinned Wrangler package does not expose its config API");
+	}
+	return moduleValue;
 }
 
 // The fields of Wrangler's resolved configuration that Orange reads, parsed once

@@ -97,18 +97,6 @@ export async function buildPackage(
 			platform: "node",
 			target: "node24",
 		}),
-		// `orange serve` reads the configuration and bundles in this short-lived child.
-		build({
-			bundle: true,
-			entryPoints: [resolve("src/serve/prepare-child.ts")],
-			format: "esm",
-			legalComments: "none",
-			logLevel: "silent",
-			outfile: join(outputDirectory, "serve-prepare.js"),
-			packages: "external",
-			platform: "node",
-			target: "node24",
-		}),
 		// The runner and the runtime modules share chunks, so a Worker and the
 		// runtime see one instance of each class and stub registry.
 		build({
