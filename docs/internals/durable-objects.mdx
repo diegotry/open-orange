@@ -66,11 +66,11 @@ WebSocket traffic use raw requests and do not have these limits. See
 
 ## RivetKit pin
 
-OpenOrange runs on Rivet 3. It pins RivetKit release candidate `3.1.2-rc.6`
-(tag `v3.1.2-rc.6`, commit `7d2fda3749f785619883c46aed963fb7b48994e6`). It needs a RivetKit
+OpenOrange runs on Rivet 3. It pins RivetKit release candidate `3.1.3-rc.1`
+(tag `v3.1.3-rc.1`, commit `c34d8961c4f21051e7bfad5d3d4c3e66f86ecb2c`). It needs a RivetKit
 release with synchronous SQLite and commit tickets. The npm dependency, NAPI wrapper,
 host-specific native binary, Engine wrapper, and host-specific Engine binary
-must all resolve to version `3.1.2-rc.6`. Startup checks
+must all resolve to version `3.1.3-rc.1`. Startup checks
 the complete set before loading RivetKit. It rejects mixed versions, a local
 NAPI binary, and an Engine override that does not resolve to the pinned platform
 artifact. The package installation test starts a Durable Object registry from

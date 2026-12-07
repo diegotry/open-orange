@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  rivetkit: 3.1.2-rc.6
+  rivetkit: 3.1.3-rc.1
 
 importers:
 
@@ -57,8 +57,8 @@ importers:
         specifier: ^10.3.1
         version: 10.3.1
       rivetkit:
-        specifier: 3.1.2-rc.6
-        version: 3.1.2-rc.6(@cloudflare/workers-types@5.20261129.1)(better-sqlite3@12.11.1)(ws@8.21.0)
+        specifier: 3.1.3-rc.1
+        version: 3.1.3-rc.1(@cloudflare/workers-types@5.20261129.1)(better-sqlite3@12.11.1)(ws@8.21.0)
       temporal-polyfill:
         specifier: 1.0.9
         version: 1.0.9
@@ -242,8 +242,8 @@ importers:
         specifier: ^10.3.1
         version: 10.3.1
       rivetkit:
-        specifier: 3.1.2-rc.6
-        version: 3.1.2-rc.6(@cloudflare/workers-types@5.20261129.1)(better-sqlite3@12.11.1)(ws@8.21.0)
+        specifier: 3.1.3-rc.1
+        version: 3.1.3-rc.1(@cloudflare/workers-types@5.20261129.1)(better-sqlite3@12.11.1)(ws@8.21.0)
       temporal-polyfill:
         specifier: 1.0.9
         version: 1.0.9
@@ -1940,106 +1940,106 @@ packages:
     resolution: {integrity: sha512-3qndQUQXLdwafMEqfhz24hUtDPcsf1Bu3q52Kb8MqeH8JUh3h6R4HYW3ZJXiQsLcyYyFM68PuIwlLRlg1xDEpg==}
     engines: {node: ^14.18.0 || >=16.0.0}
 
-  '@rivetkit/engine-api-full@3.1.2-rc.6':
-    resolution: {integrity: sha512-UZhkTm28W/dILvgzt4Tbjuq0DNTgaG9EvxWek1BsNaEsj6lL8oAjB7kPmIZGUINbIgFe/W5fCKCxp7Zf+Df78Q==}
+  '@rivetkit/engine-api-full@3.1.3-rc.1':
+    resolution: {integrity: sha512-aMzB4VRIyKOiVIcGwI+XG5csy+fg/S9lcLjLcU9C1bSO9dFgVLkc7/IuMvOIO5noY/gjB1BBhDJQp8Grew+ZGA==}
 
-  '@rivetkit/engine-cli-darwin-arm64@3.1.2-rc.6':
-    resolution: {integrity: sha512-fywNb03eLH6Tx4jt0XMZd2vJ1VoDUaOBl//yqnHSNtqoPGGadsly1EoDzRn007ZrsIRDjPKot3fM+OshiAZe0A==}
+  '@rivetkit/engine-cli-darwin-arm64@3.1.3-rc.1':
+    resolution: {integrity: sha512-Z0ob75Cvb1Jsj/chN7MjmpzZ4FZKzLaRFXGdN9Nfz/OU9mgxQvC1MMrtHDBokXMQaTbWM5zGM7sc/6W++gqVJA==}
     engines: {node: '>= 20.0.0'}
     cpu: [arm64]
     os: [darwin]
     hasBin: true
 
-  '@rivetkit/engine-cli-darwin-x64@3.1.2-rc.6':
-    resolution: {integrity: sha512-isf4rrxMfrUnqpCTtWKkSRBz1RStLOiyrGaTObtISIiO0PeBuzRhKjXWFr6ZntLVr8MQ0JiIo1q8SSfrUMh7Zw==}
+  '@rivetkit/engine-cli-darwin-x64@3.1.3-rc.1':
+    resolution: {integrity: sha512-9SO7KOTZfhmw3AaNiPhlikBD88rzZ+kdWXlSLKUsrXPHLy6Ju0OAt6SM32Pbk3cQRriFjGU0EVLFvMDrEU8FDA==}
     engines: {node: '>= 20.0.0'}
     cpu: [x64]
     os: [darwin]
     hasBin: true
 
-  '@rivetkit/engine-cli-linux-arm64-musl@3.1.2-rc.6':
-    resolution: {integrity: sha512-pK3vg1gYwsyvcXk42iPn8a5whe5XKDGIaoyZPOI4nKIzzhe4e0cgor4G3h7csHSby7jUszcwFqyDxEhoCWSHYQ==}
+  '@rivetkit/engine-cli-linux-arm64-musl@3.1.3-rc.1':
+    resolution: {integrity: sha512-bzSDexsfqtlaf7QAf41KJ0R1NQKmmxgLlh+bFvld7YcNFUz5PmigrfMDxRXubYsDKplzPn/1amlbVQN1sg+GYg==}
     engines: {node: '>= 20.0.0'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc, musl]
     hasBin: true
 
-  '@rivetkit/engine-cli-linux-x64-musl@3.1.2-rc.6':
-    resolution: {integrity: sha512-ctSdEu1KsoMDyljb31s9nPl1IObX+2RbGxjVErj8UVlO5gLrkgLMAEmk3QLeOh5ZStDzB82OzBlSezfbWyiVqg==}
+  '@rivetkit/engine-cli-linux-x64-musl@3.1.3-rc.1':
+    resolution: {integrity: sha512-QCmbOaX36qgB3gGIez3yGr58+VuYQtgYVdnQ5mHId/EbGTPaPEdL0XT4SngX6f/KSKAk3nbw5LAqO6br99vGhw==}
     engines: {node: '>= 20.0.0'}
     cpu: [x64]
     os: [linux]
     libc: [glibc, musl]
     hasBin: true
 
-  '@rivetkit/engine-cli@3.1.2-rc.6':
-    resolution: {integrity: sha512-bdJlvpEBmuh6y+lT0MpwFRNerzRHi9SBXUMzXjz7B5svIG5C5aVDOyTOy7iRaa3I/ws8y9Ad5cg8oM6wV7w6gw==}
+  '@rivetkit/engine-cli@3.1.3-rc.1':
+    resolution: {integrity: sha512-tEjpfF1OWCs8Xk6iXRmd5rn/cIhQjXE0Uiix2M8LH9B29k3TK6zBsMVXcjKnCin0Zn1iTFjoiPZMBbkbCOdXBA==}
     engines: {node: '>= 20.0.0'}
 
-  '@rivetkit/engine-envoy-protocol@3.1.2-rc.6':
-    resolution: {integrity: sha512-lFuHvBBTIsHXlUpEai8SKzCIfvy1gf6vGmI720CKFX4184HyeCfTkbaaEJ6MYtvb6VVJCWrQr/5r9g77TajP1Q==}
+  '@rivetkit/engine-envoy-protocol@3.1.3-rc.1':
+    resolution: {integrity: sha512-ztUBFAGR2WFIycoFWhZikHJume2UETrc/Nsti/E/FBvbCFcCfldeLXEQ6Nqc8a7/+xRyJUrkpeEoVUZKvThlqQ==}
 
   '@rivetkit/on-change@6.0.1':
     resolution: {integrity: sha512-QBN/KRBXLJdCgN4gBTL3XAc/zKm58atSnieXWMOyFSPmo6F1/yIVV/LTRdvAktfCttrGx7W6c32i/lwqCHWnsQ==}
     engines: {node: '>=20'}
 
-  '@rivetkit/rivetkit-napi-darwin-arm64@3.1.2-rc.6':
-    resolution: {integrity: sha512-gdz/2kx8MTnheK5jRBPxGppLvK1aE07H1++s0/PNBnbaN+JeH1iFgpJa0Oc89l8be67vI2CN11bBrpTHBVFVZg==}
+  '@rivetkit/rivetkit-napi-darwin-arm64@3.1.3-rc.1':
+    resolution: {integrity: sha512-PrEIRkYQVhh+fMQCgcsYCTHUOukVG9zdebODxYWkK3Om26iC/CcS2bjwLnNRBI2jQDRgh4mImXiIa2w05kP5eg==}
     engines: {node: '>= 20.0.0'}
     cpu: [arm64]
     os: [darwin]
 
-  '@rivetkit/rivetkit-napi-darwin-x64@3.1.2-rc.6':
-    resolution: {integrity: sha512-wMWmcUIgrUB+dZX5RnWvac6YOxCbOl4yjTBHcR3k9DnlrSFWqr2kRLCyVmo2lz3IqJe7EdspseeWdNSDl+tjpg==}
+  '@rivetkit/rivetkit-napi-darwin-x64@3.1.3-rc.1':
+    resolution: {integrity: sha512-itKNWX+uv4dDNuMPpOXx+oMyYxKIuX6/B4i4H7DdDMWJ22lGZVzMjdRaq2nrtKN0m7P5nwxw3XNGEXrCglBvMQ==}
     engines: {node: '>= 20.0.0'}
     cpu: [x64]
     os: [darwin]
 
-  '@rivetkit/rivetkit-napi-linux-arm64-gnu@3.1.2-rc.6':
-    resolution: {integrity: sha512-O3asm8CFhEOpkziahofb45V2+TPP1/bUhprtw+Y1LPZHFs+MsKANlXX/khRYoi6u8eWTuZP087k3ouke8NTbHA==}
+  '@rivetkit/rivetkit-napi-linux-arm64-gnu@3.1.3-rc.1':
+    resolution: {integrity: sha512-NKrmoqxPxo+qD88SqYODgkUsUOGel0Ggr5rUBBljq80VIOljqSRfDAFnorzQEiMbkrvLsgbTfjAyki/ZVAGFiA==}
     engines: {node: '>= 20.0.0'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@rivetkit/rivetkit-napi-linux-arm64-musl@3.1.2-rc.6':
-    resolution: {integrity: sha512-NxkE5jCH4ez+iuV0iILyaj9by9QI7tRU4kV3xVk20t/+uoaSIlCo+HBoLu14qzEDqbO+EcnJmO9C41iNFepHkw==}
+  '@rivetkit/rivetkit-napi-linux-arm64-musl@3.1.3-rc.1':
+    resolution: {integrity: sha512-TKKqaMp8jdtbfbyaCCVOEQL9L9436wek7ioRfLYtVkARKz4KP7myjsb3OxeykqjDYOAszXznd8vdRhaT+Q3KKA==}
     engines: {node: '>= 20.0.0'}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@rivetkit/rivetkit-napi-linux-x64-gnu@3.1.2-rc.6':
-    resolution: {integrity: sha512-+2wfcNfKrVjRov0MTNe96dMFz+FgqNAxOoXPwe981TwFezjutMt2xELPJ/C7LPBLHPX8vZWBWM2AZEhoiaNpKQ==}
+  '@rivetkit/rivetkit-napi-linux-x64-gnu@3.1.3-rc.1':
+    resolution: {integrity: sha512-3B4zCzAe1Yz4LQkUgI7vrhp3Sgh8AeHE4D7TDd6fxQ12fmzmLora+nzA85Zea/m/82nvGVpADHbm1AYa1eaelw==}
     engines: {node: '>= 20.0.0'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@rivetkit/rivetkit-napi-linux-x64-musl@3.1.2-rc.6':
-    resolution: {integrity: sha512-QXg4KkQkdwjJ6YlFEkO8cZvslzL86O8YJrSl71WOS5wzaVrs9Pa5tzrCAY8+F/FCV3ZJlwhQZXvCO60SWZ+L/A==}
+  '@rivetkit/rivetkit-napi-linux-x64-musl@3.1.3-rc.1':
+    resolution: {integrity: sha512-nt62tX7es8YUDTFsYVGqziMEDzJjeLzKT8q9129vUC15bBOhi6O405iCCsCW3APCR3rQrzSXfCMhsm1KCT9ZGg==}
     engines: {node: '>= 20.0.0'}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@rivetkit/rivetkit-napi@3.1.2-rc.6':
-    resolution: {integrity: sha512-V4/ou3L9GJutb8Jeo/rtlqkvNQKG+EV4MSCCKBcVoGqYmVo2yHRCS2Gm/rWWE23jwi5Gsn4CgIdB45J5IYF0Aw==}
+  '@rivetkit/rivetkit-napi@3.1.3-rc.1':
+    resolution: {integrity: sha512-yG56V4cjVRefoJ1q5JCEf4pL1o03aEaqH01Fr9AC8+Z8ygMY5xEF+FYvd5BoOSG3HklH3Pq2a17iPz6XSJGRRg==}
     engines: {node: '>= 20.0.0'}
 
-  '@rivetkit/rivetkit-wasm@3.1.2-rc.6':
-    resolution: {integrity: sha512-p30y1+7YRWojcoUTZhmSuEWdiCAduJQZwEC05u4LhtS5e0uUOAGjMUXuHK6GwfIZxk7Ke5R7cDCuGvXJjkoA0Q==}
+  '@rivetkit/rivetkit-wasm@3.1.3-rc.1':
+    resolution: {integrity: sha512-EzS8FcHi31ZoyazgdoS3ZJZnOWWdIyz4lCvw+pRnffwLKyv1IEzjIosCmRwbt8/sXJx3s+GbbPGCAM/hP4As1Q==}
 
-  '@rivetkit/traces@3.1.2-rc.6':
-    resolution: {integrity: sha512-kDlFqJzqZb6OZ0+MYfStfxJkh0Wu5QTXX3W/1aGemdU15Dfd7vQEm3r6gbuh9f0mlGgEVwAZeWGMySCB7nCgiw==}
+  '@rivetkit/traces@3.1.3-rc.1':
+    resolution: {integrity: sha512-Fay8JvR+h+BMb3Xqc0AXDpxyRC8qVVktIj7NYGmrzO4vawMU/TpVTNYp06HVsqld0sruKJOMdioLtWsME3h65Q==}
     engines: {node: '>=18.0.0'}
 
-  '@rivetkit/virtual-websocket@3.1.2-rc.6':
-    resolution: {integrity: sha512-ubvpMtukR2bCcg9CEEmNDpDYnVtGekln2WYMLmoPEZh/HjJgRn5lj4xiXl6sTr5wm2TW9MibDCm5Z83yCNPudQ==}
+  '@rivetkit/virtual-websocket@3.1.3-rc.1':
+    resolution: {integrity: sha512-aedXie8WvBdDC6GPoEUZCKmzYZGeFZ8+FqSt4VAtKZnkOjDPQ63DgIGFViqbDt4hix79XD2zEP/GW1QuCuD07A==}
 
-  '@rivetkit/workflow-engine@3.1.2-rc.6':
-    resolution: {integrity: sha512-k86KGRTYYx8qsuLPl8DRNX9FPLTtFgaN4leyVUNpgzfqDlL0bwBY7R4igetvRSNLdO30a+rTPGuIjkCuHmoB2Q==}
+  '@rivetkit/workflow-engine@3.1.3-rc.1':
+    resolution: {integrity: sha512-KE2XM6sOYri7Y287QOFwXztL83ufI5uqyWJy/zD3ogBbKFOhUSCLURLR1kp2aHWcQyLto4OENO9yntx7Bf21bw==}
     engines: {node: '>=18.0.0'}
 
   '@rolldown/binding-android-arm-eabi@1.3.4':
@@ -3110,10 +3110,6 @@ packages:
     resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
     engines: {node: '>=16.9.0'}
 
-  hono@4.13.5:
-    resolution: {integrity: sha512-O6+/eCYRkzzzy0rPWwKLiGBR1nFuUPZynnwjxN1MBA62NNqbT0wQEzQyK2gSO5yDIDB336sXQleAhOHrzlYyKw==}
-    engines: {node: '>=16.9.0'}
-
   html-rewriter-wasm@0.4.1:
     resolution: {integrity: sha512-lNovG8CMCCmcVB1Q7xggMSf7tqPCijZXaH4gL6iE8BFghdQCbaY5Met9i1x2Ex8m/cZHDUtXK9H6/znKamRP8Q==}
 
@@ -3777,9 +3773,9 @@ packages:
     resolution: {integrity: sha512-g6QUff04oZpHs0eG5p83rFLhHeV00ug/Yf9nZM6fLeUrPguBTkTQOdpAWWspMh55TZfVQDPaN3NQJfbVRAxdIw==}
     engines: {iojs: '>=1.0.0', node: '>=0.10.0'}
 
-  rivetkit@3.1.2-rc.6:
-    resolution: {integrity: sha512-krbpn99RDOLAXLNi4EUZ98gT7rRc6xA31CEQp1E1HAjF8s1cjFlmaLz2jVkXmL911NvBtKU2qqjaZNSgpeTudA==}
-    engines: {node: '>=22.0.0'}
+  rivetkit@3.1.3-rc.1:
+    resolution: {integrity: sha512-lKCk0JVRwevWECDbPSPQPWdfTHWQ13/BXlDzS0Kqo+c1Ac6TNSp/DfeozPStYwtgLPYxkZSWhO43J/p9lc2TKA==}
+    engines: {node: ^22.20.0 || >=24.5.0}
     peerDependencies:
       drizzle-kit: ^0.31.2
       eventsource: ^4.0.0
@@ -5256,17 +5252,17 @@ snapshots:
     dependencies:
       hono: 4.13.23
 
-  '@hono/zod-openapi@1.6.3(hono@4.13.5)(zod@4.5.4)':
+  '@hono/zod-openapi@1.6.3(hono@4.13.23)(zod@4.5.4)':
     dependencies:
       '@asteasolutions/zod-to-openapi': 9.1.0(zod@4.5.4)
-      '@hono/zod-validator': 0.9.1(hono@4.13.5)(zod@4.5.4)
-      hono: 4.13.5
+      '@hono/zod-validator': 0.9.1(hono@4.13.23)(zod@4.5.4)
+      hono: 4.13.23
       openapi3-ts: 4.6.1
       zod: 4.5.4
 
-  '@hono/zod-validator@0.9.1(hono@4.13.5)(zod@4.5.4)':
+  '@hono/zod-validator@0.9.1(hono@4.13.23)(zod@4.5.4)':
     dependencies:
-      hono: 4.13.5
+      hono: 4.13.23
       zod: 4.5.4
 
   '@iarna/toml@2.2.5': {}
@@ -5797,7 +5793,7 @@ snapshots:
       '@xterm/headless': 6.0.0
       croner: 10.0.1
       long-timeout: 0.1.1
-      rivetkit: 3.1.2-rc.6(@cloudflare/workers-types@5.20261129.1)(better-sqlite3@12.11.1)(ws@8.21.0)
+      rivetkit: 3.1.3-rc.1(@cloudflare/workers-types@5.20261129.1)(better-sqlite3@12.11.1)(ws@8.21.0)
       zod: 4.5.4
       zod-to-json-schema: 3.25.2(zod@4.5.4)
     transitivePeerDependencies:
@@ -5870,7 +5866,7 @@ snapshots:
 
   '@rivetkit/bare-ts@0.6.2': {}
 
-  '@rivetkit/engine-api-full@3.1.2-rc.6':
+  '@rivetkit/engine-api-full@3.1.3-rc.1':
     dependencies:
       form-data: 4.0.6
       js-base64: 3.9.4
@@ -5881,72 +5877,72 @@ snapshots:
     transitivePeerDependencies:
       - encoding
 
-  '@rivetkit/engine-cli-darwin-arm64@3.1.2-rc.6':
+  '@rivetkit/engine-cli-darwin-arm64@3.1.3-rc.1':
     optional: true
 
-  '@rivetkit/engine-cli-darwin-x64@3.1.2-rc.6':
+  '@rivetkit/engine-cli-darwin-x64@3.1.3-rc.1':
     optional: true
 
-  '@rivetkit/engine-cli-linux-arm64-musl@3.1.2-rc.6':
+  '@rivetkit/engine-cli-linux-arm64-musl@3.1.3-rc.1':
     optional: true
 
-  '@rivetkit/engine-cli-linux-x64-musl@3.1.2-rc.6':
+  '@rivetkit/engine-cli-linux-x64-musl@3.1.3-rc.1':
     optional: true
 
-  '@rivetkit/engine-cli@3.1.2-rc.6':
+  '@rivetkit/engine-cli@3.1.3-rc.1':
     optionalDependencies:
-      '@rivetkit/engine-cli-darwin-arm64': 3.1.2-rc.6
-      '@rivetkit/engine-cli-darwin-x64': 3.1.2-rc.6
-      '@rivetkit/engine-cli-linux-arm64-musl': 3.1.2-rc.6
-      '@rivetkit/engine-cli-linux-x64-musl': 3.1.2-rc.6
+      '@rivetkit/engine-cli-darwin-arm64': 3.1.3-rc.1
+      '@rivetkit/engine-cli-darwin-x64': 3.1.3-rc.1
+      '@rivetkit/engine-cli-linux-arm64-musl': 3.1.3-rc.1
+      '@rivetkit/engine-cli-linux-x64-musl': 3.1.3-rc.1
 
-  '@rivetkit/engine-envoy-protocol@3.1.2-rc.6':
+  '@rivetkit/engine-envoy-protocol@3.1.3-rc.1':
     dependencies:
       '@rivetkit/bare-ts': 0.6.2
 
   '@rivetkit/on-change@6.0.1': {}
 
-  '@rivetkit/rivetkit-napi-darwin-arm64@3.1.2-rc.6':
+  '@rivetkit/rivetkit-napi-darwin-arm64@3.1.3-rc.1':
     optional: true
 
-  '@rivetkit/rivetkit-napi-darwin-x64@3.1.2-rc.6':
+  '@rivetkit/rivetkit-napi-darwin-x64@3.1.3-rc.1':
     optional: true
 
-  '@rivetkit/rivetkit-napi-linux-arm64-gnu@3.1.2-rc.6':
+  '@rivetkit/rivetkit-napi-linux-arm64-gnu@3.1.3-rc.1':
     optional: true
 
-  '@rivetkit/rivetkit-napi-linux-arm64-musl@3.1.2-rc.6':
+  '@rivetkit/rivetkit-napi-linux-arm64-musl@3.1.3-rc.1':
     optional: true
 
-  '@rivetkit/rivetkit-napi-linux-x64-gnu@3.1.2-rc.6':
+  '@rivetkit/rivetkit-napi-linux-x64-gnu@3.1.3-rc.1':
     optional: true
 
-  '@rivetkit/rivetkit-napi-linux-x64-musl@3.1.2-rc.6':
+  '@rivetkit/rivetkit-napi-linux-x64-musl@3.1.3-rc.1':
     optional: true
 
-  '@rivetkit/rivetkit-napi@3.1.2-rc.6':
+  '@rivetkit/rivetkit-napi@3.1.3-rc.1':
     dependencies:
-      '@rivetkit/engine-envoy-protocol': 3.1.2-rc.6
+      '@rivetkit/engine-envoy-protocol': 3.1.3-rc.1
     optionalDependencies:
-      '@rivetkit/rivetkit-napi-darwin-arm64': 3.1.2-rc.6
-      '@rivetkit/rivetkit-napi-darwin-x64': 3.1.2-rc.6
-      '@rivetkit/rivetkit-napi-linux-arm64-gnu': 3.1.2-rc.6
-      '@rivetkit/rivetkit-napi-linux-arm64-musl': 3.1.2-rc.6
-      '@rivetkit/rivetkit-napi-linux-x64-gnu': 3.1.2-rc.6
-      '@rivetkit/rivetkit-napi-linux-x64-musl': 3.1.2-rc.6
+      '@rivetkit/rivetkit-napi-darwin-arm64': 3.1.3-rc.1
+      '@rivetkit/rivetkit-napi-darwin-x64': 3.1.3-rc.1
+      '@rivetkit/rivetkit-napi-linux-arm64-gnu': 3.1.3-rc.1
+      '@rivetkit/rivetkit-napi-linux-arm64-musl': 3.1.3-rc.1
+      '@rivetkit/rivetkit-napi-linux-x64-gnu': 3.1.3-rc.1
+      '@rivetkit/rivetkit-napi-linux-x64-musl': 3.1.3-rc.1
 
-  '@rivetkit/rivetkit-wasm@3.1.2-rc.6': {}
+  '@rivetkit/rivetkit-wasm@3.1.3-rc.1': {}
 
-  '@rivetkit/traces@3.1.2-rc.6':
+  '@rivetkit/traces@3.1.3-rc.1':
     dependencies:
       '@rivetkit/bare-ts': 0.6.2
       cbor-x: 1.6.6
       fdb-tuple: 1.0.0
       vbare: 0.0.4
 
-  '@rivetkit/virtual-websocket@3.1.2-rc.6': {}
+  '@rivetkit/virtual-websocket@3.1.3-rc.1': {}
 
-  '@rivetkit/workflow-engine@3.1.2-rc.6':
+  '@rivetkit/workflow-engine@3.1.3-rc.1':
     dependencies:
       '@rivetkit/bare-ts': 0.6.2
       cbor-x: 1.6.6
@@ -6960,8 +6956,6 @@ snapshots:
 
   hono@4.13.23: {}
 
-  hono@4.13.5: {}
-
   html-rewriter-wasm@0.4.1: {}
 
   http-cache-semantics@4.3.0: {}
@@ -7563,23 +7557,23 @@ snapshots:
 
   reusify@1.1.0: {}
 
-  rivetkit@3.1.2-rc.6(@cloudflare/workers-types@5.20261129.1)(better-sqlite3@12.11.1)(ws@8.21.0):
+  rivetkit@3.1.3-rc.1(@cloudflare/workers-types@5.20261129.1)(better-sqlite3@12.11.1)(ws@8.21.0):
     dependencies:
-      '@hono/zod-openapi': 1.6.3(hono@4.13.5)(zod@4.5.4)
+      '@hono/zod-openapi': 1.6.3(hono@4.13.23)(zod@4.5.4)
       '@opentelemetry/api': 1.9.1
       '@rivetkit/bare-ts': 0.6.2
-      '@rivetkit/engine-api-full': 3.1.2-rc.6
-      '@rivetkit/engine-cli': 3.1.2-rc.6
-      '@rivetkit/engine-envoy-protocol': 3.1.2-rc.6
+      '@rivetkit/engine-api-full': 3.1.3-rc.1
+      '@rivetkit/engine-cli': 3.1.3-rc.1
+      '@rivetkit/engine-envoy-protocol': 3.1.3-rc.1
       '@rivetkit/on-change': 6.0.1
-      '@rivetkit/rivetkit-napi': 3.1.2-rc.6
-      '@rivetkit/rivetkit-wasm': 3.1.2-rc.6
-      '@rivetkit/traces': 3.1.2-rc.6
-      '@rivetkit/virtual-websocket': 3.1.2-rc.6
-      '@rivetkit/workflow-engine': 3.1.2-rc.6
+      '@rivetkit/rivetkit-napi': 3.1.3-rc.1
+      '@rivetkit/rivetkit-wasm': 3.1.3-rc.1
+      '@rivetkit/traces': 3.1.3-rc.1
+      '@rivetkit/virtual-websocket': 3.1.3-rc.1
+      '@rivetkit/workflow-engine': 3.1.3-rc.1
       cbor-x: 1.6.6
       drizzle-orm: 0.45.2(@cloudflare/workers-types@5.20261129.1)(@opentelemetry/api@1.9.1)(better-sqlite3@12.11.1)
-      hono: 4.13.5
+      hono: 4.13.23
       invariant: 2.2.4
       p-retry: 6.2.1
       pino: 9.14.0

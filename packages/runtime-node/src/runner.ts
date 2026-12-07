@@ -132,7 +132,7 @@ import { connectingIp, inboundRequestCf } from "./events/inbound-cf.js";
 import { openOrangeInternalHeaderPrefix } from "./bindings/durable-objects/transport-head.js";
 import { configureCacheStorage } from "./globals/cache.js";
 import { encodeBody, outgoingBodyCoding } from "./globals/content-encoding.js";
-import { Headers, Request, Response, sentBodyChunkBytes, wireStatusText } from "./globals/http.js";
+import { Headers, Request, Response, sentBodyChunkBytes, takeUnreadStringResponseBody, unsharedRequestCf, wireStatusText } from "./globals/http.js";
 import { setRequestSignalPassthrough } from "./internal/request-signal-passthrough.js";
 import { removeTemporal } from "./globals/node-polyfills.js";
 import type { WebSocket } from "./globals/websocket.js";
@@ -304,6 +304,12 @@ async function writeResponse(
 	}
 	if (workerResponse.body === null) {
 		response.end();
+		return;
+	}
+	// A body made from a string is sent whole, as workerd sends a body of known length.
+	const text = coding === undefined ? takeUnreadStringResponseBody(workerResponse) : undefined;
+	if (text !== undefined) {
+		response.end(text);
 		return;
 	}
 
@@ -1194,7 +1200,7 @@ export async function startRuntime(
 				const body = requestBody(incoming);
 				const request = new Request(requestUrl(incoming, message.host, message.trustForwardedProto === true), {
 					...(body === undefined ? {} : { body }),
-					cf: inboundRequestCf(incoming),
+					cf: unsharedRequestCf(inboundRequestCf(incoming)),
 					headers: requestHeaders(incoming),
 					method: incoming.method ?? "GET",
 					// As on workerd, a Worker gets its request with redirect "manual", so fetch(request) returns
@@ -1278,7 +1284,7 @@ export async function startRuntime(
 			let workerSocket: WebSocket | null = null;
 			try {
 				const request = new Request(requestUrl(incoming, message.host, message.trustForwardedProto === true), {
-					cf: inboundRequestCf(incoming),
+					cf: unsharedRequestCf(inboundRequestCf(incoming)),
 					headers: requestHeaders(incoming),
 					method: incoming.method ?? "GET",
 					redirect: "manual",

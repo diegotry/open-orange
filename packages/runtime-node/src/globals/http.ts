@@ -700,11 +700,25 @@ function requestInput<CfHostMetadata, Cf>(
 	return requestFor(input);
 }
 
+const unsharedCfObjects = new WeakSet<object>();
+
+/**
+ * Marks a cf object that the runtime just built from JSON values for one inbound request and
+ * that nothing else holds, so the first Request made with it takes it without a copy.
+ */
+export function unsharedRequestCf<Cf extends object>(cf: Cf): Cf {
+	unsharedCfObjects.add(cf);
+	return cf;
+}
+
 // Workerd deep-clones a cf object the JSON way, so toJSON() runs and values
 // that JSON cannot hold are dropped.
 // https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/jsg/util.c%2B%2B#L1082-L1086
 function cloneCf(cf: unknown): unknown {
 	if (cf === undefined) return undefined;
+	// A cf object that the runtime built for one inbound request holds only JSON values and has no
+	// other holder, so its JSON copy would equal it. The Request takes it as it is, once.
+	if (typeof cf === "object" && cf !== null && unsharedCfObjects.delete(cf)) return cf;
 	const serialized: unknown = JSON.stringify(cf);
 	return typeof serialized === "string" ? JSON.parse(serialized) : undefined;
 }
@@ -1071,6 +1085,24 @@ function setResponseCf(response: Response, cf: unknown): void {
 	});
 }
 
+// The text of each Response made with a string body. A runtime that sends such a response before
+// anyone read its body can send the text itself, without reading it back through the body stream.
+const stringResponseBodies = new WeakMap<Response, string>();
+
+/**
+ * The string `response` was made with, while its body is unread and unlocked, as the runtime sends
+ * it. The body is then marked used, as reading it would.
+ */
+export function takeUnreadStringResponseBody(response: Response): string | undefined {
+	const text = stringResponseBodies.get(response);
+	if (text === undefined) return undefined;
+	const body = responseFor(response).body;
+	if (body === null || body.locked || responseFor(response).bodyUsed) return undefined;
+	stringResponseBodies.delete(response);
+	void body.cancel();
+	return text;
+}
+
 export class Response implements Body {
 	// Workerd deep-clones init.cf, or the cf of a Response passed as the init.
 	// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/http.c%2B%2B#L1080-L1102
@@ -1104,6 +1136,7 @@ export class Response implements Body {
 					responseInit(init),
 				),
 			);
+			if (typeof body === "string" && !nullBodyStatuses.has(status)) stringResponseBodies.set(this, body);
 			const wide = wideStatusText(init?.statusText);
 			if (wide !== undefined) wideStatusTexts.set(this, wide);
 			this.webSocket = null;

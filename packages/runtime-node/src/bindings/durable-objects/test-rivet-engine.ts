@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 
 // A local HTTP server that answers as the Rivet Engine and its gateway, for tests of Orange's real
 // RivetKit client (createRivetActorClient). It hosts one actor, and `answer` gets each of its
-// actions. The action wire format is RivetKit 3.1.2-rc.6's `bare` encoding: a 2-byte version, then a
+// actions. The action wire format is RivetKit 3.1.3-rc.1's `bare` encoding: a 2-byte version, then a
 // BARE `data` that holds RivetKit's JSON-compatible CBOR, which carries a Uint8Array in base64.
 // https://github.com/rivet-dev/rivet/blob/7d2fda3749f785619883c46aed963fb7b48994e6/rivetkit-typescript/packages/rivetkit/src/client/actor-handle.ts#L404-L442
 

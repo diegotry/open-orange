@@ -42,14 +42,36 @@ function classSlug(className: string): string {
 	return slug === "" ? "object" : slug;
 }
 
+// Names by deployment and storage name. A process serves a few deployments and classes, and every
+// stub call needs its class's name. Dynamic Workers can add deployments, so the cache starts over
+// when it grows past its cap.
+const actorNames = new Map<string, Map<string, string>>();
+const maxCachedActorNames = 1_000;
+let cachedActorNames = 0;
+
 /** `greeter-5c8cd02c`: the class in kebab case plus a hash of the deployment and class. */
 export function durableObjectActorName(
 	deploymentIdentity: string,
 	className: string,
 ): string {
 	const storageName = durableObjectStorageName(deploymentIdentity, className);
+	let byStorageName = actorNames.get(deploymentIdentity);
+	const known = byStorageName?.get(storageName);
+	if (known !== undefined) return known;
 	const digest = actorNameDigest(deploymentIdentity, storageName);
-	return `${classSlug(storageName)}-${digest.slice(0, actorNameDigestLength)}`;
+	const name = `${classSlug(storageName)}-${digest.slice(0, actorNameDigestLength)}`;
+	if (cachedActorNames >= maxCachedActorNames) {
+		actorNames.clear();
+		cachedActorNames = 0;
+		byStorageName = undefined;
+	}
+	if (byStorageName === undefined) {
+		byStorageName = new Map();
+		actorNames.set(deploymentIdentity, byStorageName);
+	}
+	byStorageName.set(storageName, name);
+	cachedActorNames += 1;
+	return name;
 }
 
 /** `[idHex]`, or `[jurisdiction, idHex]` for an ID made in a jurisdiction. */

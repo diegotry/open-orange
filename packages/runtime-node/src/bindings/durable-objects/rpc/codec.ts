@@ -1,4 +1,5 @@
-import { randomBytes } from "node:crypto";
+import { Buffer } from "node:buffer";
+import { randomFillSync } from "node:crypto";
 import { deserialize } from "node:v8";
 
 import {
@@ -44,6 +45,8 @@ interface ExtractionContext {
 	readonly externalPlaceholders: object[];
 	readonly externals: RpcValueExternal[];
 	readonly marker: string;
+	/** How many placeholders (externals, errors, typed views) the graph holds. */
+	placeholders: number;
 	readonly substitute: RpcValueEncodeOptions["substitute"];
 }
 
@@ -59,6 +62,23 @@ export interface RpcValueDecodeOptions {
 }
 
 const FORMAT ="open-orange-rpc-value-v1";
+
+// Each graph gets its own random marker, so a placeholder of one graph never passes for one of
+// another. The bytes come from a pool, because one randomBytes() call per graph costs more than
+// the rest of a small graph's encoding.
+const markerBytes = 16;
+const markerPool = Buffer.alloc(markerBytes * 256);
+let markerOffset = markerPool.byteLength;
+
+function randomMarker(): string {
+	if (markerOffset === markerPool.byteLength) {
+		randomFillSync(markerPool);
+		markerOffset = 0;
+	}
+	const marker = markerPool.toString("hex", markerOffset, markerOffset + markerBytes);
+	markerOffset += markerBytes;
+	return marker;
+}
 const FORMAT_KEY = "__openOrangeRpcValueFormat";
 const MARKER_KEY = "__openOrangeRpcExternalMarker";
 const INDEX_KEY = "__openOrangeRpcExternalIndex";
@@ -68,6 +88,9 @@ const VIEW_BYTE_OFFSET_KEY = "__openOrangeRpcViewByteOffset";
 const VIEW_MARKER_KEY = "__openOrangeRpcViewMarker";
 const VIEW_TYPE_KEY = "__openOrangeRpcViewType";
 const VALUE_KEY = "value";
+// Set when the graph holds no placeholder, so the decoder takes the value as V8 decoded it. A
+// decoder that predates the key still finds no placeholder in the graph.
+const NO_PLACEHOLDERS_KEY = "__openOrangeRpcNoPlaceholders";
 const ERROR_MARKER_KEY = "__openOrangeRpcErrorMarker";
 const ERROR_NAME_KEY = "__openOrangeRpcErrorName";
 const ERROR_MESSAGE_KEY = "__openOrangeRpcErrorMessage";
@@ -175,6 +198,7 @@ function createTypedViewPlaceholder(
 	if (!(value.buffer instanceof ArrayBuffer)) {
 		throw dataCloneError("SharedArrayBuffer views cannot be sent over Durable Object RPC");
 	}
+	context.placeholders += 1;
 	const placeholder = {
 		[VIEW_BUFFER_KEY]: extractValue(value.buffer, context),
 		[VIEW_BYTE_LENGTH_KEY]: value.byteLength,
@@ -198,6 +222,7 @@ function createExternalPlaceholder(
 	}
 
 	const index = context.externals.length;
+	context.placeholders += 1;
 	const placeholder = {
 		[INDEX_KEY]: index,
 		[MARKER_KEY]: context.marker,
@@ -234,6 +259,7 @@ function cloneEnumerableProperties(
 // V8 alone drops custom names and own properties, so the error travels as a
 // placeholder.
 function createErrorPlaceholder(value: Error, context: ExtractionContext): object {
+	context.placeholders += 1;
 	const placeholder: Record<string, unknown> = {
 		[ERROR_DOM_EXCEPTION_KEY]: value instanceof DOMException,
 		[ERROR_MARKER_KEY]: context.marker,
@@ -755,13 +781,16 @@ export function extractRpcGraph(
 		externalIndexes: new WeakMap(),
 		externalPlaceholders: [],
 		externals: [],
-		marker: randomBytes(16).toString("hex"),
+		marker: randomMarker(),
+		placeholders: 0,
 		substitute: options.substitute,
 	};
+	const extracted = extractValue(value, context);
 	const graph = {
 		[FORMAT_KEY]: FORMAT,
 		[MARKER_KEY]: context.marker,
-		[VALUE_KEY]: extractValue(value, context),
+		[VALUE_KEY]: extracted,
+		...(context.placeholders === 0 ? { [NO_PLACEHOLDERS_KEY]: true } : {}),
 	};
 	return { externals: context.externals, graph };
 }
@@ -890,6 +919,12 @@ export function hydrateRpcGraph(
 	const marker: unknown = Reflect.get(graph, MARKER_KEY);
 	if (typeof marker !== "string" || marker.length !== 32) {
 		throw dataCloneError("RPC value envelope has an invalid external marker");
+	}
+	if (Reflect.get(graph, NO_PLACEHOLDERS_KEY) === true) {
+		if (externals.length !== 0) {
+			throw dataCloneError("RPC value did not consume its complete external table");
+		}
+		return Reflect.get(graph, VALUE_KEY);
 	}
 	const used = new Set<number>();
 	const value = hydrateValue(

@@ -19,6 +19,11 @@ import { servicesPoolName, startServices, type ServicesProcess } from "./service
 import { startOutboundWork } from "./outbound-work.js";
 import { connectDirectlyToRivetEngine, workerFetchDispatcher } from "./worker-fetch-dispatcher.js";
 import {
+	decodeGatewayActionError,
+	decodeGatewayActionResponse,
+	encodeGatewayActionRequest,
+} from "./gateway-action.js";
+import {
 	assertPinnedRivetKitBuild,
 	type InstalledRivetKitBuild,
 } from "./rivetkit-build.js";
@@ -1145,6 +1150,59 @@ async function sendGatewayAction(
 	}
 }
 
+/**
+ * Sends one action whose argument is bytes straight to the Engine gateway, as RivetKit's client
+ * sends it (see gateway-action.ts), with the Engine dispatcher that the Worker's fetch() uses. A
+ * failure rejects as sendGatewayAction()'s does.
+ */
+async function sendBytesAction(
+	gateway: { readonly origin: string; readonly pathPrefix: string; readonly query: string },
+	actorId: string,
+	name: string,
+	bytes: Uint8Array,
+	token: string,
+	signal: AbortSignal | undefined,
+): Promise<unknown> {
+	let status: number;
+	let contentType: string | undefined;
+	let body: Uint8Array;
+	const ended = startOutboundWork("fetch");
+	try {
+		signal?.throwIfAborted();
+		const response = await workerFetchDispatcher().request({
+			body: encodeGatewayActionRequest(bytes),
+			headers: {
+				"content-type": "application/octet-stream",
+				"user-agent": rivetKitUserAgent(),
+				"x-rivet-encoding": "bare",
+				"x-rivet-token": token,
+			},
+			method: "POST",
+			origin: gateway.origin,
+			path: `${gateway.pathPrefix}/gateway/${encodeURIComponent(actorId)}/action/${encodeURIComponent(name)}?${gateway.query}`,
+			signal,
+		});
+		status = response.statusCode;
+		const type = response.headers["content-type"];
+		contentType = Array.isArray(type) ? type.join(", ") : type;
+		body = new Uint8Array(await response.body.arrayBuffer());
+	} catch (error: unknown) {
+		if (signal?.aborted === true) throw signal.reason;
+		throw new TypeError("fetch failed", { cause: error });
+	} finally {
+		ended?.();
+	}
+	if (status >= 200 && status < 300) return decodeGatewayActionResponse(body);
+	throw decodeGatewayActionError(status, STATUS_CODES[status] ?? "", contentType, body);
+}
+
+let userAgent: string | undefined;
+// The User-Agent that RivetKit's client sends.
+function rivetKitUserAgent(): string {
+	userAgent ??= loadRivetKitSpecifier<{ httpUserAgent(): string }>("rivetkit/utils").httpUserAgent();
+	return userAgent;
+}
+
 // RivetKit sends an action as `POST /gateway/<actor ID>/action/<name>`.
 // https://github.com/rivet-dev/rivet/blob/7d2fda3749f785619883c46aed963fb7b48994e6/rivetkit-typescript/packages/rivetkit/src/client/actor-handle.ts#L410-L413
 const gatewayActionPathPattern = /^\/gateway\/[^/]+\/action\//;
@@ -1226,11 +1284,26 @@ export function createRivetActorClient(
 		...(options.poolName === undefined ? {} : { poolName: options.poolName }),
 	});
 	const gateway = createGatewayClient({});
-	// RivetKit resends an action on lifecycle and gateway errors, such as `guard.tunnel_message_timeout`
-	// and `guard.gateway_response_start_timeout`, after which the action may already have run. Its
-	// retry budget is per client, and an empty budget sends each action once.
+	// Where an action that is sent once goes. RivetKit's client resends an action on lifecycle and
+	// gateway errors, such as `guard.tunnel_message_timeout`, after which the action may already
+	// have run, so such an action is sent by sendBytesAction(), which never resends it.
 	// https://github.com/rivet-dev/rivet/blob/7d2fda3749f785619883c46aed963fb7b48994e6/rivetkit-typescript/packages/rivetkit/src/client/lifecycle-errors.ts#L323-L369
-	const gatewaySendingOnce = createGatewayClient({ retryBudget: { maxTokens: 0, percent: 0 } });
+	const directGateway = {
+		origin: endpoint.origin,
+		pathPrefix: endpoint.pathname.replace(/\/$/, ""),
+		query: new URLSearchParams({ "rvt-namespace": namespace }).toString(),
+	};
+	const sendActionOnce = async (
+		actorId: string,
+		options: { args: unknown[]; name: string; signal?: AbortSignal },
+	): Promise<unknown> => {
+		const [bytes] = options.args;
+		if (options.args.length !== 1 || !(bytes instanceof Uint8Array)) {
+			throw new TypeError("OpenOrange sends an action once only with one Uint8Array argument");
+		}
+		const token = await actorGatewayToken(actorId, mintToken);
+		return await sendBytesAction(directGateway, actorId, options.name, bytes, token, gatewayCallSignal(options.signal));
+	};
 	// Actor IDs by actor name and key, most recently used last.
 	const actorIds = new Map<string, { actorId: Promise<string>; resolved?: string }>();
 	const rememberActorId = (cacheKey: string, actorId: Promise<string>): Promise<string> => {
@@ -1271,9 +1344,8 @@ export function createRivetActorClient(
 	): RivetActorHandle => {
 		const cacheKey = JSON.stringify([actorName, key]);
 		const call = async <Result>(
-			send: (handle: RivetActorHandle) => Promise<Result>,
+			send: (actorId: string) => Promise<Result>,
 			rejectionOf: (result: Result) => Promise<RivetErrorCode | undefined>,
-			client: RivetKitClient = gateway,
 			resend: LifecycleResend = "any",
 		): Promise<Result> => {
 			const resends = (code: RivetErrorCode | undefined): boolean =>
@@ -1284,7 +1356,7 @@ export function createRivetActorClient(
 				await actorGatewayToken(actorId, mintToken);
 				let result: Result;
 				try {
-					result = await send(client.getForId(actorName, actorId));
+					result = await send(actorId);
 				} catch (error: unknown) {
 					const code = rivetErrorOf(error);
 					const rejection = lifecycleRejection(code);
@@ -1305,19 +1377,18 @@ export function createRivetActorClient(
 		return {
 			action: ({ sendOnce, ...options }) =>
 				sendOnce === true
-					? call((handle) => handle.action(options), neverRejected, gatewaySendingOnce, "beforeDispatch")
-					: call((handle) => handle.action(options), neverRejected),
+					? call((actorId) => sendActionOnce(actorId, options), neverRejected, "beforeDispatch")
+					: call((actorId) => gateway.getForId(actorName, actorId).action(options), neverRejected),
 			// Each attempt sends a copy of the body, so a later attempt can send it again, as a
 			// RivetKit key handle does.
 			// https://github.com/rivet-dev/rivet/blob/7d2fda3749f785619883c46aed963fb7b48994e6/rivetkit-typescript/packages/rivetkit/src/client/actor-handle.ts#L788-L790
 			fetch: (request, fetchOptions) =>
 				call(
-					(handle) => handle.fetch(request.body === null ? request : request.clone()),
+					(actorId) => gateway.getForId(actorName, actorId).fetch(request.body === null ? request : request.clone()),
 					rivetErrorOfResponse,
-					gateway,
 					fetchOptions?.sendOnce === true ? "never" : "any",
 				),
-			webSocket: (path) => call((handle) => handle.webSocket(path), neverRejected),
+			webSocket: (path) => call((actorId) => gateway.getForId(actorName, actorId).webSocket(path), neverRejected),
 		};
 	};
 	return {
@@ -1330,7 +1401,7 @@ export function createRivetActorClient(
 		},
 		dispose: async () => {
 			disposed.abort(new Error("The OpenOrange runtime stopped"));
-			await Promise.all([control.dispose(), gateway.dispose(), gatewaySendingOnce.dispose()]);
+			await Promise.all([control.dispose(), gateway.dispose()]);
 		},
 		exists: async (actorName, key) => {
 			try {
