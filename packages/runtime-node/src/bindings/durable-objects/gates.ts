@@ -266,9 +266,10 @@ export class DurableObjectTurnDatabase implements RivetSqliteDatabase {
 	 * RivetKit 3.1.2-rc.2 never lets a synchronous commit wait. While earlier commits still flush,
 	 * it refuses one that would grow their backlog past its cap with `sqlite.storage_overloaded`,
 	 * and the refusal rolls the whole turn back. So the turn commits only once every earlier
-	 * commit is durable, and writes made meanwhile join it. The open turn holds RivetKit's writer,
-	 * so nothing else commits in between and commits stay in order. The wait ends when the flush
-	 * ends, or breaks the object when RivetKit gives up on storage.
+	 * commit is durable, and writes made meanwhile join it. The open turn is a plain transaction:
+	 * RivetKit's coordinated transactions wait for it, so commits stay in order, but RivetKit's own
+	 * single statements, such as an alarm's `schedule.at`, run inside it and roll back with it.
+	 * The wait ends when the flush ends, or breaks the object when RivetKit gives up on storage.
 	 */
 	commitTurn(): Promise<void> {
 		if (this.#broken !== undefined) return Promise.reject(this.#broken);
@@ -502,10 +503,13 @@ export class DurableObjectTurnDatabase implements RivetSqliteDatabase {
 	#currentTurn(): RivetSynchronousSqliteTransaction {
 		this.#assertNotBroken();
 		if (this.#turn !== undefined) return this.#turn;
-		const turn = this.#database.beginTransactionSync(
-			undefined,
-			turnTransactionName,
-		);
+		// A plain BEGIN lets each statement of the turn run on this thread when the database is
+		// idle. RivetKit's coordinated transaction sends BEGIN, every statement, and COMMIT to a
+		// SQLite pool thread and blocks this thread for each round trip. RivetKit's own
+		// coordinated transactions wait while a plain one is open.
+		const turn =
+			this.#database.beginManualTransactionSync?.() ??
+			this.#database.beginTransactionSync(undefined, turnTransactionName);
 		this.#turn = turn;
 		this.#turnStartTicket = this.#database.commitTicket();
 		// Workerd commits the implicit transaction on the next event-loop turn, after JavaScript

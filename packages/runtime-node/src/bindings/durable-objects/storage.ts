@@ -279,13 +279,15 @@ function normalizeSqlValue(value: unknown): SqlStorageValue {
 	throw new Error("RivetKit SQLite returned an unsupported column value");
 }
 
-function rowsWrittenForQuery(query: string, changes: unknown): number {
+function isWriteQuery(query: string): boolean {
 	const withoutLeadingComments = query
 		.replace(/^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)+/, "")
 		.toUpperCase();
-	if (!/^(?:INSERT|UPDATE|DELETE|REPLACE)\b/.test(withoutLeadingComments)) {
-		return 0;
-	}
+	return /^(?:INSERT|UPDATE|DELETE|REPLACE)\b/.test(withoutLeadingComments);
+}
+
+function rowsWrittenForQuery(query: string, changes: unknown): number {
+	if (!sqlTextFacts(query).writes) return 0;
 	return asFiniteCount(changes, "change count");
 }
 
@@ -298,6 +300,9 @@ function sqlIdentifiers(query: string): string {
 }
 
 const reservedNames = /(?:^|[^A-Za-z0-9_])(_(?:cf|rivet)_[A-Za-z0-9_]*)/gi;
+// Without the global flag, so test() keeps no lastIndex between calls.
+const reservedName = /(?:^|[^A-Za-z0-9_])(_(?:cf|rivet)_[A-Za-z0-9_]*)/i;
+const forbiddenSql = /(?:^|;)\s*(?:ATTACH|DETACH|PRAGMA\s+(?:main\s*\.\s*)?writable_schema)\b/i;
 
 function assertAuthorizedSql(
 	query: string,
@@ -314,7 +319,7 @@ function assertAuthorizedSql(
 	// Rivet database, and `writable_schema` lets SQL rewrite the schema of the reserved tables.
 	// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/util/sqlite.c%2B%2B#L1328-L1331
 	// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/util/sqlite.c%2B%2B#L540-L568
-	if (/(?:^|;)\s*(?:ATTACH|DETACH|PRAGMA\s+(?:main\s*\.\s*)?writable_schema)\b/i.test(masked)) {
+	if (forbiddenSql.test(masked)) {
 		throw new Error("not authorized");
 	}
 	const names = [...masked.matchAll(reservedNames)];
@@ -377,7 +382,7 @@ function withoutRivetObjects(
 	query: string,
 	result: ReturnType<typeof normalizeResult>,
 ): ReturnType<typeof normalizeResult> {
-	if (!schemaListing.test(sqlIdentifiers(query))) return result;
+	if (!sqlTextFacts(query).schemaListing) return result;
 	const nameColumns = result.columns.flatMap((column, index) =>
 		/^(?:name|tbl_name)$/i.test(column) ? [index] : [],
 	);
@@ -700,6 +705,39 @@ export interface SqlStorageIngestResult {
 	statementCount: number;
 }
 
+/** What `sql.exec()` checks about a query that depends only on its text. */
+interface SqlTextFacts {
+	readonly statementless: number | undefined;
+	/** True when assertAuthorizedSql() passes; it never reads the database then. */
+	readonly authorized: boolean;
+	readonly transactionControl: { offset: number; afterStatements: boolean } | undefined;
+	readonly bindingCount: number;
+	readonly writes: boolean;
+	readonly schemaListing: boolean;
+}
+
+// A Worker runs the same few query strings over and over, so each one's text checks run once.
+// The cap bounds memory for a Worker that builds a new string per call.
+const sqlTextFactsCache = new Map<string, SqlTextFacts>();
+const sqlTextFactsCacheLimit = 1_000;
+
+function sqlTextFacts(query: string): SqlTextFacts {
+	let facts = sqlTextFactsCache.get(query);
+	if (facts !== undefined) return facts;
+	const masked = sqlIdentifiers(query);
+	facts = {
+		statementless: findStatementlessSql(query),
+		authorized: !forbiddenSql.test(masked) && !reservedName.test(masked),
+		transactionControl: findTransactionControl(query),
+		bindingCount: countSqlBindings(query),
+		writes: isWriteQuery(query),
+		schemaListing: schemaListing.test(masked),
+	};
+	if (sqlTextFactsCache.size >= sqlTextFactsCacheLimit) sqlTextFactsCache.clear();
+	sqlTextFactsCache.set(query, facts);
+	return facts;
+}
+
 class SqlStorageImplementation implements SqlStorage {
 	readonly Cursor = SqlStorageCursor;
 	readonly Statement = SqlStorageStatement;
@@ -722,18 +760,18 @@ class SqlStorageImplementation implements SqlStorage {
 		if (typeof query !== "string") {
 			throw new TypeError("SQL query must be a string");
 		}
-		const statementless = findStatementlessSql(query);
+		const facts = sqlTextFacts(query);
+		const statementless = facts.statementless;
 		if (statementless !== undefined) {
 			if (statementless > 0) this.exec(query.slice(0, statementless), ...bindings);
 			throw new Error("SQL code did not contain a statement.");
 		}
-		assertAuthorizedSql(query, this.#database());
-		const transactionControl = findTransactionControl(query);
+		if (!facts.authorized) assertAuthorizedSql(query, this.#database());
+		const transactionControl = facts.transactionControl;
 		if (transactionControl?.afterStatements === false) {
 			throw new Error(transactionControlMessage);
 		}
-		const bindingCount = countSqlBindings(query);
-		if (bindingCount !== bindings.length) {
+		if (facts.bindingCount !== bindings.length) {
 			throw new Error("Wrong number of parameter bindings for SQL query.");
 		}
 		const normalizedBindings = bindings.map(normalizeBinding);

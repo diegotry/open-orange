@@ -87,6 +87,12 @@ export interface RivetSqliteDatabase extends RivetSynchronousSqliteExecutor {
 	whenDurable(ticket: number): Promise<void>;
 	/** Restarts the actor from durable state; every later write fails. */
 	abortGeneration?(reason: string): void;
+	/**
+	 * Begins a transaction with a plain `BEGIN` statement instead of RivetKit's coordinated
+	 * transaction. Its statements run through `executeSync`, which RivetKit runs on the calling
+	 * thread when the database is idle; see retryingSqliteDatabase().
+	 */
+	beginManualTransactionSync?(): RivetSynchronousSqliteTransaction;
 }
 
 // RivetKit 3.1.2-rc.2 raises these from a SQLite call while its background flush holds the writer,
@@ -129,13 +135,21 @@ function sqliteBusyTimeoutMs(): number {
 	return value;
 }
 
-function retrySqliteBusy<Result>(run: () => Result, timeoutMs: number): Result {
+function isWriterBusyError(error: unknown): boolean {
+	return isRecord(error) && error.group === "sqlite" && error.code === "writer_busy";
+}
+
+function retrySqliteBusy<Result>(
+	run: () => Result,
+	timeoutMs: number,
+	retryable: (error: unknown) => boolean = isRetryableSqliteError,
+): Result {
 	const started = performance.now();
 	for (let backoffMs = 1; ; backoffMs = Math.min(backoffMs * 2, maxSqliteBusyBackoffMs)) {
 		try {
 			return run();
 		} catch (error: unknown) {
-			if (!isRetryableSqliteError(error)) throw error;
+			if (!retryable(error)) throw error;
 			const left = timeoutMs - (performance.now() - started);
 			if (left <= 0) throw new SqliteBusyTimeoutError(timeoutMs, error);
 			Atomics.wait(busyWait, 0, 0, Math.min(backoffMs, left));
@@ -161,6 +175,25 @@ export function retryingSqliteDatabase(
 			retry(() => database.beginTransactionSync(transactionTimeoutMs, name)),
 		commitTicket: () => database.commitTicket(),
 		whenDurable: (ticket) => database.whenDurable(ticket),
+		beginManualTransactionSync: () => {
+			retry(() => database.executeSync("BEGIN"));
+			// RivetKit refuses `writer_busy` before a statement runs, for example while a coordinated
+			// transaction checks the connection state, so retrying it cannot run a statement twice.
+			// Other refusals can come from SQLite mid-statement, which may roll the transaction back,
+			// so they reach the owner as RivetKit's coordinated transactions surface them.
+			const retryWriterBusy = <Result>(run: () => Result): Result =>
+				retrySqliteBusy(run, timeoutMs, isWriterBusyError);
+			return {
+				execSync: (sql, callback) => retryWriterBusy(() => database.execSync(sql, callback)),
+				executeSync: (sql, params) => retryWriterBusy(() => database.executeSync(sql, params)),
+				commitSync: () => {
+					retryWriterBusy(() => database.executeSync("COMMIT"));
+				},
+				rollbackSync: () => {
+					retryWriterBusy(() => database.executeSync("ROLLBACK"));
+				},
+			};
+		},
 	};
 	const abortGeneration = database.abortGeneration?.bind(database);
 	if (abortGeneration !== undefined) retrying.abortGeneration = abortGeneration;
