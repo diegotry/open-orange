@@ -10,8 +10,8 @@ import { durableObjectAlarmAction } from "./alarm-storage.js";
 import { durableObjectOrangeForkActions } from "./orange-fork.js";
 import { durableObjectRpcAction } from "./rpc/action.js";
 import { createDurableObjectIdScope } from "./id.js";
-import { durableObjectNamespaceKey } from "./namespace.js";
-import { runtimeActorRequest } from "./test-actor-handle.js";
+import { createDurableObjectNamespace, durableObjectNamespaceKey } from "./namespace.js";
+import { fakeRivetActorHandle, runtimeActorRequest } from "./test-actor-handle.js";
 import {
 	createDurableObjectActorDefinitions,
 	type DurableObjectClassStorageConfiguration,
@@ -307,4 +307,50 @@ test("dispatches only the private fetch and RPC request slots", async () => {
 		routes,
 	);
 	assert.equal(missingResponse.status, 404);
+});
+
+// RivetKit runs onSleep at the start of the sleep grace period, while calls that it already
+// dispatched still run (rivetkit-core `begin_stop` drains accepted dispatch, then `begin_grace`),
+// and closes the actor's database only after they end. A call that the object took before it went
+// to sleep ends with its own answer, as in workerd, where an object is evicted only when idle.
+// https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/server/server.c%2B%2B#L541-L562
+class SleepBoundaryObject extends DurableObject {
+	static started = Promise.withResolvers<void>();
+	static release = Promise.withResolvers<void>();
+
+	override async fetch(): Promise<Response> {
+		SleepBoundaryObject.started.resolve();
+		await SleepBoundaryObject.release.promise;
+		// Any use of ctx after the wait, such as storage, fails on an object that already slept.
+		return Response.json(this.ctx.props);
+	}
+}
+
+test("a call that is running when the object goes to sleep gets its answer", async () => {
+	const registration = createDurableObjectActorDefinitions({
+		classes: new Map([["SleepBoundaryObject", SleepBoundaryObject]]),
+		deploymentIdentity: "sleep-boundary:development",
+	})
+		.values()
+		.next().value;
+	assert.ok(registration);
+	const config = registration.definition.config;
+	const vars = await config.createVars();
+	const stub = createDurableObjectNamespace({
+		className: "SleepBoundaryObject",
+		deploymentIdentity: "sleep-boundary:development",
+		resolveActor: () =>
+			fakeRivetActorHandle({ fetch: async (request: Request) => await runtimeActorRequest(config, vars, request) }),
+	}).getByName("object");
+
+	const call = stub.fetch("https://worker.example/").then(
+		async (response) => `${response.status} ${await response.text()}`,
+		(error: unknown) => String(error),
+	);
+	await SleepBoundaryObject.started.promise;
+	assert.ok(config.onSleep);
+	const slept = config.onSleep({ vars });
+	SleepBoundaryObject.release.resolve();
+	await slept;
+	assert.equal(await call, "200 {}");
 });

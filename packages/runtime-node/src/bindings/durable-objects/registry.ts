@@ -583,9 +583,10 @@ function createActorDefinition(
 			disposeDurableObjectWebSocketHost(context.vars);
 			return withBuiltDurableObjectGeneration(context.vars, disposeDurableObjectGeneration);
 		},
-		onSleep: (context) => {
+		onSleep: async (context) => {
+			await endInFlightCalls(context.vars);
 			disposeDurableObjectWebSocketHost(context.vars);
-			return withBuiltDurableObjectGeneration(context.vars, hibernateDurableObjectGeneration);
+			return await withBuiltDurableObjectGeneration(context.vars, hibernateDurableObjectGeneration);
 		},
 		onWebSocket: (context, webSocket) => {
 			const request = context.request;
@@ -787,6 +788,10 @@ class DurableObjectGenerationSlot {
 	#current: Promise<DurableObjectGeneration> | undefined;
 	// The object while no replacement is pending, so calls reach it without a promise turn.
 	#settled: DurableObjectGeneration | undefined;
+	// Calls that use() runs, from their dispatch until their answer, including calls that still
+	// wait for the object to build, for the input gate, or for earlier calls from their stub.
+	#calls = 0;
+	#callsEnded: PromiseWithResolvers<void> | undefined;
 
 	constructor(
 		context: RivetActorRequestContext | undefined,
@@ -816,11 +821,37 @@ class DurableObjectGenerationSlot {
 	use<Result>(
 		operation: (generation: DurableObjectGeneration) => Result,
 	): Result | Promise<Awaited<Result>> {
-		if (this.#settled !== undefined) return operation(this.#settled);
-		const current = this.#current ?? this.#start(this.#context);
-		return current.then(
-			async (generation): Promise<Awaited<Result>> => await operation(generation),
-		);
+		this.#calls += 1;
+		let result: Result | Promise<Awaited<Result>>;
+		try {
+			if (this.#settled !== undefined) {
+				result = operation(this.#settled);
+			} else {
+				const current = this.#current ?? this.#start(this.#context);
+				result = current.then(
+					async (generation): Promise<Awaited<Result>> => await operation(generation),
+				);
+			}
+		} catch (error: unknown) {
+			this.#callEnded();
+			throw error;
+		}
+		if (result instanceof Promise) result.then(this.#callEnded, this.#callEnded);
+		else this.#callEnded();
+		return result;
+	}
+
+	readonly #callEnded = (): void => {
+		if (--this.#calls > 0) return;
+		this.#callsEnded?.resolve();
+		this.#callsEnded = undefined;
+	};
+
+	/** Resolves once no call that use() runs is in flight. */
+	whenCallsEnd(): Promise<void> {
+		if (this.#calls === 0) return Promise.resolve();
+		this.#callsEnded ??= Promise.withResolvers<void>();
+		return this.#callsEnded.promise;
 	}
 
 	/** Runs `operation` only when an object exists or is being built. */
@@ -988,6 +1019,32 @@ function logHibernationHeld(
 	console.log(
 		`[durable-object] soft hibernation actor_id=${context?.actorId ?? "none"} event=held class=${generation.className} idle_ms=${report.idleMilliseconds} held_by=${list(report.holds)}${timers === "" ? "" : ` timers=${timers}`}`,
 	);
+}
+
+// RivetKit's sleep grace period, which Orange keeps at its default. RivetKit runs onSleep at the
+// start of it, while the calls that it dispatched before the sleep still run, and drops the answers
+// of calls that outlive it.
+// https://github.com/rivet-dev/rivet/blob/3ed3b48f863efa105390382e0e0deb9a642ec926/rivetkit-rust/packages/rivetkit-core/src/actor/task.rs#L692-L705
+const durableObjectSleepGracePeriodMs = 15_000;
+// The rest of the period commits the object's open turn and saves the actor's state.
+const inFlightCallsSleepWaitMs = durableObjectSleepGracePeriodMs - 3_000;
+
+/**
+ * Waits for the calls that the object took before it went to sleep, so they end with their answer
+ * instead of failing on a hibernated object. A call that never ends holds the sleep only until
+ * `inFlightCallsSleepWaitMs`. Workerd evicts an object only once its last request ended.
+ * https://github.com/cloudflare/workerd/blob/b73ce3ae105c35bafaaad864095079524573a465/src/workerd/server/server.c%2B%2B#L541-L562
+ */
+async function endInFlightCalls(vars: unknown): Promise<void> {
+	if (!(vars instanceof DurableObjectGenerationSlot)) return;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	await Promise.race([
+		vars.whenCallsEnd(),
+		new Promise<void>((resolveWait) => {
+			timer = setTimeout(resolveWait, inFlightCallsSleepWaitMs);
+		}),
+	]);
+	clearTimeout(timer);
 }
 
 function disposeDurableObjectWebSocketHost(vars: unknown): void {

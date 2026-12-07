@@ -135,7 +135,8 @@ The Rivet Engine schedules your Durable Objects onto your nodes and routes
 requests to them. Deploy it once with
 [Rivet's self-hosting guide](https://rivet.dev/docs/deploy/self-host/control-plane/),
 which covers Kubernetes, AWS ECS, Docker Compose, VMs, Hetzner, Railway, and
-Render.
+Render. Use Rivet Engine 3.1.2 or later: on an older Engine, a call refused at
+a node that is shutting down can run twice when Orange sends it again.
 
 Then create the `default` node pool, as in
 [Rivet's node guide](https://rivet.dev/docs/deploy/self-host/nodes/). The
@@ -417,9 +418,9 @@ every `/cdn-cgi/` path itself, so no Worker owns this path on Cloudflare either.
    again. A WebSocket upgrade gets 503 too, and open WebSockets close with
    `1012 Service Restart`, so their clients connect again on another node.
 2. The node keeps serving requests while its Durable Objects stop and wake on
-   other nodes. Each object gets up to Rivet's sleep grace period, 15 seconds,
-   to finish its work. Object calls from the node's requests reach the objects
-   on their new nodes.
+   other nodes. Each object first finishes the calls it already took, also
+   calls from other nodes, within Rivet's sleep grace period of 15 seconds.
+   Later object calls, from any node, reach the objects on their new nodes.
 3. When no request has reached the node for 10 seconds, or 30 seconds after
    `SIGTERM`, the node closes its port. Readiness checks do not count as
    requests. The node finishes the requests it has, with their `waitUntil()`

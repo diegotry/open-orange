@@ -43,13 +43,14 @@ export const durableObjectRpcRetiredReply: DurableObjectRpcActionReply = ["retir
 // The refusals after which the action is sent again, because they prove that the object ran
 // nothing. Envoy refuses a request that reaches no admitted actor generation:
 // https://github.com/rivet-dev/rivet/blob/7d2fda3749f785619883c46aed963fb7b48994e6/engine/sdks/rust/envoy-client/src/tunnel.rs#L513-L550
-// and Orange's retired generation answers before it runs anything (see registry.ts). The pinned
-// gateway passes envoy's refusals on as `guard.actor_stopped_while_waiting`, which it also answers
-// when the actor stopped after it took the call, so that code ends the call as a batch's error.
-// https://github.com/rivet-dev/rivet/blob/7d2fda3749f785619883c46aed963fb7b48994e6/engine/packages/pegboard-gateway/src/http_tunnel.rs#L63-L76
+// and Orange's retired generation answers before it runs anything (see registry.ts).
 const refusedBeforeDispatch: ReadonlySet<string> = new Set([
 	"envoy.actor_generation_mismatch",
 	"envoy.actor_not_found",
+	// Engine 3.1.2+ answers this only when envoy refused the call before admission; a call the
+	// actor received answers `guard.request_outcome_unknown` instead, which is not resent.
+	// https://github.com/rivet-dev/rivet/blob/a3970853120b1f7ef6df5fe03b64b3ec5b9032cb/engine/packages/pegboard-gateway/src/http_tunnel.rs#L392-L415
+	"guard.actor_stopped_while_waiting",
 	generationRetiredError,
 ]);
 

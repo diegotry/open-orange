@@ -429,7 +429,6 @@ async function withEngine(
 // runner would run it twice.
 for (const lost of [
 	{ code: "dropped_reply", group: "actor", status: 500 },
-	{ code: "actor_stopped_while_waiting", group: "guard", status: 503 },
 	{ code: "request_outcome_unknown", group: "guard", status: 409 },
 ]) {
 	test(`a call whose method ran and whose answer was ${lost.group}.${lost.code} fails as retryable, and is not sent again`, async () => {
@@ -481,6 +480,22 @@ for (const lost of [
 		);
 	});
 }
+
+// Engine 3.1.2+ answers guard.actor_stopped_while_waiting only when envoy refused the call before
+// admission, as at a draining node.
+test("a call refused before its object took it, as at a draining node, runs once on the next generation", async () => {
+	balance = 0;
+	await withEngine(
+		async (generation, args, sent) =>
+			sent === 1
+				? { code: "actor_stopped_while_waiting", group: "guard", status: 503 }
+				: await runtimeActorAction(currentNode, generation, durableObjectRpcAction, args),
+		async (namespace) => {
+			assert.equal((await namespace.getByName("refused-at-drain").add(1)).balance, 1);
+			assert.equal(await namespace.getByName("refused-at-drain").read(), 1);
+		},
+	);
+});
 
 // The gateway answers guard.request_timeout when its object did not become ready in time, before the
 // call reaches it, as while the Engine waits out a node that died with the object on it.

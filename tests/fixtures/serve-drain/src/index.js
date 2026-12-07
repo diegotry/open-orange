@@ -6,6 +6,18 @@ export class Counter extends DurableObject {
 		await this.ctx.storage.put("count", count);
 		return count;
 	}
+
+	// Counts each run of call `id` before it waits `ms`, so a call that runs twice counts 2.
+	async run(id, ms) {
+		const runs = ((await this.ctx.storage.get(`run:${id}`)) ?? 0) + 1;
+		await this.ctx.storage.put(`run:${id}`, runs);
+		await new Promise((resolve) => setTimeout(resolve, ms));
+		return runs;
+	}
+
+	async runs() {
+		return Object.fromEntries(await this.ctx.storage.list({ prefix: "run:" }));
+	}
 }
 
 export default {
@@ -14,6 +26,8 @@ export default {
 		const counter = env.COUNTER.getByName(url.searchParams.get("name") ?? "default");
 		const ms = Number(url.searchParams.get("ms") ?? "0");
 		if (url.pathname === "/keep-alive") return new Response("ok\n", { headers: { connection: "keep-alive" } });
+		if (url.pathname === "/run") return Response.json({ runs: await counter.run(url.searchParams.get("id"), ms) });
+		if (url.pathname === "/runs") return Response.json(await counter.runs());
 		if (url.pathname === "/ws") {
 			// The upgrade's waitUntil() calls the object only after `ms`.
 			const [client, server] = Object.values(new WebSocketPair());

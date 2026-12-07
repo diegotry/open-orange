@@ -431,11 +431,12 @@ method ran.
 
 The caller sends the action again only on refusals that prove that the object
 ran nothing: envoy's `envoy.actor_generation_mismatch` and
-`envoy.actor_not_found`, and a retired generation's answer, for as long as a
-batch request waits for the next generation. The pinned gateway passes envoy's
-refusals on as `guard.actor_stopped_while_waiting`, which it also answers when
-the actor stopped after it took the call, so that code ends an action call with
-the batch path's `RPC request failed` error. RivetKit's client would resend an
+`envoy.actor_not_found`, the gateway's `guard.actor_stopped_while_waiting`,
+and a retired generation's answer, for as long as a batch request waits for the
+next generation. Rivet Engine 3.1.2 and later answers
+`guard.actor_stopped_while_waiting` only when envoy refused the call before
+admission, so Orange needs Engine 3.1.2 or later: an older Engine also answers
+it after the actor took the call, and the resend could run a method twice. RivetKit's client would resend an
 action on gateway errors such as `guard.tunnel_message_timeout`, so the call
 goes through a gateway client with an empty retry budget, which RivetKit sends
 once. Orange's handle resends it only on `actor.not_found`, `actor.starting`,
@@ -450,12 +451,9 @@ it starts them on another node, so the caller goes through admission once more,
 and the call runs there. That round resends only refusals made before dispatch,
 as the first one does, so the method still runs once.
 
-A call that lands while the object stops fails with a `retryable` error instead
-of being sent again, because the gateway's answer does not say whether the
-method ran; a distinct pre-dispatch code in the Engine would let the action
-path resend such a call safely. Engine 3.1.2 answers
-`guard.request_outcome_unknown` for a call its actor received before it stopped
-or its node's connection ended, and that error is `retryable` too.
+Engine 3.1.2 answers `guard.request_outcome_unknown` for a call its actor
+received before it stopped or its node's connection ended. That call fails with
+a `retryable` error instead of being sent again, because it may have run.
 
 A claim reaches only the generation that kept the result, so when a `ctx.abort()` whose error is too
 large for the action's answer finishes restarting the object first, the caller gets `Durable Object

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { freePort } from "../harness/free-port.js";
-import { copyProject, openWebSocket, repositoryRoot, withDeadline, type ClientWebSocket, type TemporaryProject } from "../harness/orange-dev.js";
+import { copyProject, openWebSocket, repositoryRoot, waitFor, withDeadline, type ClientWebSocket, type TemporaryProject } from "../harness/orange-dev.js";
 import { exited, startServe, startStandaloneEngine, type RunningServe } from "../harness/orange-serve.js";
 
 type Outcome = { at: number; port: number } & ({ body: string; status: number } | { error: string });
@@ -126,6 +126,83 @@ test("a runner that gets SIGTERM fails its readiness check at once, finishes its
 		assert.equal(JSON.parse(after.body).count, Number(body.split("\n")[1]) + 1);
 	} finally {
 		balancing = false;
+		await Promise.all(background);
+		await stop(stopping);
+		await stop(staying);
+		for (const project of projects) await project.dispose();
+		await engine.stop();
+	}
+});
+
+// The other half of a rolling restart: a runner that stays calls the objects of the runner that
+// stops, and its calls are in flight when that runner gets SIGTERM.
+test("calls in flight from another runner to the objects of a runner that gets SIGTERM succeed and run once", { timeout: 240_000 }, async () => {
+	const engine = await startStandaloneEngine();
+	const projects: TemporaryProject[] = [];
+	let stopping: RunningServe | undefined;
+	let staying: RunningServe | undefined;
+	let calling = true;
+	const background: Promise<void>[] = [];
+	try {
+		for (let index = 0; index < 2; index += 1) {
+			projects.push(await copyProject(join(repositoryRoot, "tests", "fixtures", "serve-drain")));
+		}
+		const [port, otherPort] = [await freePort(), await freePort()];
+		stopping = await startServe(projects[0]!.directory, engine.endpoint, port);
+		const runner = stopping;
+		// The objects start on the only runner, which then stops.
+		const names = Array.from({ length: 4 }, (_, index) => `calls-${index}`);
+		for (const name of names) {
+			const warm = await request(port, `/run?name=${name}&id=warm`);
+			assert.ok("status" in warm && warm.status === 200, `${JSON.stringify(warm)}\n${runner.output()}`);
+		}
+		staying = await startServe(projects[1]!.directory, engine.endpoint, otherPort);
+		const caller = staying;
+
+		// Each client calls one object on the stopping runner, through the runner that stays, with a
+		// method that takes 300 ms, so a call is in flight at any moment.
+		const sent: { id: string; name: string; outcome: Outcome }[] = [];
+		let callsAfterStop = 0;
+		let signalled = false;
+		for (const name of names) {
+			background.push(
+				(async () => {
+					for (let index = 0; calling; index += 1) {
+						const id = `${name}-${index}`;
+						const outcome = await request(otherPort, `/run?name=${name}&id=${id}&ms=300`);
+						sent.push({ id, name, outcome });
+						if (signalled) callsAfterStop += 1;
+					}
+				})(),
+			);
+		}
+		// The calls run for 2 s before the stop, which the test is about, so they are steady.
+		await delay(2_000);
+
+		const exit = exited(runner.child);
+		runner.child.kill("SIGTERM");
+		signalled = true;
+		const code = await withDeadline(exit, "the runner's exit after SIGTERM", 60_000);
+		// Calls go on for the time it takes the objects to start on the runner that stays.
+		await waitFor("calls after the stop", () => callsAfterStop >= 40, 30_000);
+		calling = false;
+		await Promise.all(background);
+
+		assert.equal(code, 0, `the runner did not drain before its deadline\n${runner.output()}`);
+		const failed = sent.filter(({ outcome }) => !("status" in outcome) || outcome.status !== 200);
+		assert.deepEqual(failed, [], `${runner.output()}\n${caller.output()}`);
+		// Every call ran exactly once.
+		for (const name of names) {
+			const runs = await request(otherPort, `/runs?name=${name}`);
+			assert.ok("status" in runs && runs.status === 200, JSON.stringify(runs));
+			const counted = JSON.parse(runs.body) as Record<string, number>;
+			const ranOtherThanOnce = sent
+				.filter((call) => call.name === name && counted[`run:${call.id}`] !== 1)
+				.map((call) => ({ id: call.id, runs: counted[`run:${call.id}`] }));
+			assert.deepEqual(ranOtherThanOnce, [], name);
+		}
+	} finally {
+		calling = false;
 		await Promise.all(background);
 		await stop(stopping);
 		await stop(staying);
