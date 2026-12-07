@@ -21,7 +21,6 @@ import { renderBrand, renderDevHelp } from "./commands/dev-output.js";
 import { createTheme } from "./cli/theme.js";
 import { dropOutputAfterReaderCloses } from "./cli/closed-output.js";
 import { exitWithOutcome, issueUrl, renderIssueLine, shouldOfferIssueReport } from "./cli/issue-report.js";
-import { hasWranglerUpdateCheckStarted } from "./config/load-wrangler.js";
 
 interface CliIo {
 	log(message: string): void;
@@ -310,14 +309,6 @@ export async function runOrange(
 	return exitWithOutcome(1);
 }
 
-// A write callback runs after every earlier write on the stream is flushed, so
-// process.exit() cannot cut off piped output.
-function flushStandardStreams(): Promise<void> {
-	const flush = (stream: NodeJS.WriteStream): Promise<void> =>
-		new Promise((resolveFlush) => stream.write("", () => resolveFlush()));
-	return Promise.all([flush(process.stdout), flush(process.stderr)]).then(() => undefined);
-}
-
 const invokedPath = process.argv[1];
 if (
 	invokedPath !== undefined &&
@@ -344,8 +335,4 @@ if (
 	});
 	process.exitCode = exitCode;
 	if (shouldOfferIssueReport(exitCode)) printIssueLine(lastError);
-	if (hasWranglerUpdateCheckStarted()) {
-		await flushStandardStreams();
-		process.exit(exitCode);
-	}
 }

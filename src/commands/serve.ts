@@ -9,7 +9,7 @@ import { ExpectedFailure, failureExitCode } from "../cli/issue-report.js";
 import type { Theme } from "../cli/theme.js";
 import { loadWranglerConfiguration } from "../config/load-wrangler.js";
 import { resolveDeploymentStorage } from "../runtime/deployment.js";
-import { spawnRuntime } from "../runtime/spawn.js";
+import { prestartRuntime, spawnRuntime, type PrestartedRuntime } from "../runtime/spawn.js";
 import { bundleForServe, serveSession } from "../serve/session.js";
 
 export interface ServeCommandIo {
@@ -80,6 +80,28 @@ async function executeServeCommand(
 		throw new ExpectedFailure(`orange serve received an invalid port: ${values.port ?? process.env.PORT}. Use a number from 0 to 65535.`);
 	}
 	const configPaths: (string | undefined)[] = values.config === undefined || values.config.length === 0 ? [undefined] : values.config;
+	// One Worker runs in one runtime process. It loads its modules while the configuration loads
+	// and the Worker bundles, which take most of a start.
+	let prestarted: PrestartedRuntime | undefined = configPaths.length === 1 ? prestartRuntime() : undefined;
+	try {
+		return await serveConfigs(configPaths, values, endpoint, port, io, () => {
+			const taken = prestarted;
+			prestarted = undefined;
+			return taken;
+		});
+	} finally {
+		prestarted?.discard();
+	}
+}
+
+async function serveConfigs(
+	configPaths: readonly (string | undefined)[],
+	values: { env?: string; ip?: string },
+	endpoint: string,
+	port: number,
+	io: ServeCommandIo,
+	takePrestarted: () => PrestartedRuntime | undefined,
+): Promise<number> {
 	const configs = [];
 	for (const configPath of configPaths) {
 		const loaded = await loadWranglerConfiguration({
@@ -149,7 +171,7 @@ async function executeServeCommand(
 			rivetNamespace: rivetNamespaceOf(endpoint),
 			rivetStoragePath,
 			startupTimeoutMs: 60_000,
-		});
+		}, takePrestarted());
 		io.log(`orange serve listening on http://${runtime.host}:${runtime.port}`);
 		const stop = (): void => {
 			void runtime.stop();

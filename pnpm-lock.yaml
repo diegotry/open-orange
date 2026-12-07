@@ -14,6 +14,9 @@ importers:
       '@aws-sdk/client-s3':
         specifier: 3.1153.0
         version: 3.1153.0
+      '@cloudflare/workers-utils':
+        specifier: 0.59.0
+        version: 0.59.0
       '@rivet-dev/agentos':
         specifier: 0.5.0-rc.5
         version: 0.5.0-rc.5(@cloudflare/workers-types@5.20261129.1)(better-sqlite3@12.11.1)(ws@8.21.0)
@@ -29,6 +32,12 @@ importers:
       devalue:
         specifier: 5.9.4
         version: 5.9.4
+      dotenv:
+        specifier: 16.3.1
+        version: 16.3.1
+      dotenv-expand:
+        specifier: 12.0.2
+        version: 12.0.2
       es-module-lexer:
         specifier: 1.7.0
         version: 1.7.0
@@ -2663,8 +2672,16 @@ packages:
   devtools-protocol@0.0.1299070:
     resolution: {integrity: sha512-+qtL3eX50qsJ7c+qVyagqi7AWMoQCBGNfoyJZMwm/NSXVqLYbuitrWEEIzxfUmTNy7//Xe8yhMmQ+elj3uAqSg==}
 
+  dotenv-expand@12.0.2:
+    resolution: {integrity: sha512-lXpXz2ZE1cea1gL4sz2Ipj8y4PiVjytYr3Ij0SWoms1PGxIv7m2CRKuRuCRtHdVuvM/hNJPMxt5PbhboNC4dPQ==}
+    engines: {node: '>=12'}
+
   dotenv@16.3.1:
     resolution: {integrity: sha512-IPzF4w4/Rd94bA9imS68tZBaYyBWSCE47V1RGuMrB94iyTOIEwRmVL2x/4An+6mETpLrKJ5hQkB8W4kFAadeIQ==}
+    engines: {node: '>=12'}
+
+  dotenv@16.6.1:
+    resolution: {integrity: sha512-uBq4egWHTcTt33a72vpSG0z3HnPuIl6NqYcTrKEg2azoEyl2hpW0zqlxysq2pK9HlDIHyHyakeYaYnSAwd8bow==}
     engines: {node: '>=12'}
 
   dotenv@17.4.2:
@@ -6483,7 +6500,13 @@ snapshots:
 
   devtools-protocol@0.0.1299070: {}
 
+  dotenv-expand@12.0.2:
+    dependencies:
+      dotenv: 16.6.1
+
   dotenv@16.3.1: {}
+
+  dotenv@16.6.1: {}
 
   dotenv@17.4.2: {}
 

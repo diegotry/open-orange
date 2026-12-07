@@ -153,16 +153,55 @@ function nodeOptionsTokens(value: string): string[] {
 	);
 }
 
-export async function spawnRuntime(
-	options: SpawnRuntimeOptions,
-): Promise<RuntimeProcess> {
+/**
+ * A runtime process that loads its modules before it gets its start message. `orange serve` forks
+ * one before it reads the configuration and bundles the Worker, so the two overlap. It serves only
+ * an external Engine: it starts without RIVETKIT_STORAGE_PATH in its environment, which a local
+ * Engine's spawner needs on Bun.
+ */
+export interface PrestartedRuntime {
+	readonly child: ChildProcess;
+	// Why the process ended before spawnRuntime() took it, if it did.
+	earlyFailure(): Error | undefined;
+	// Stops the process when startup fails before spawnRuntime() takes it.
+	discard(): void;
+}
+
+export function prestartRuntime(): PrestartedRuntime {
+	const child = forkRuntime({});
+	// Held until spawnRuntime() attaches its own listeners. An `error` event without a
+	// listener would end the CLI.
+	let failure: Error | undefined;
+	child.once("error", (error) => {
+		failure ??= error;
+	});
+	child.once("exit", (code, signal) => {
+		failure ??= new Error(
+			`OpenOrange runtime exited before startup (code ${code ?? "none"}, signal ${signal ?? "none"})`,
+		);
+	});
+	return {
+		child,
+		earlyFailure: () => failure,
+		discard(): void {
+			if (child.connected) child.disconnect();
+			child.kill("SIGTERM");
+		},
+	};
+}
+
+function forkRuntime(
+	options: Partial<
+		Pick<SpawnRuntimeOptions, "onOutput" | "rivetLogLevel" | "rivetStoragePath" | "serveMetrics" | "stdout">
+	>,
+): ChildProcess {
 	const runnerPath = runtimeRunnerPath();
-	const child = fork(runnerPath, [], {
+	return fork(runnerPath, [], {
 		env: {
 			...process.env,
 			// RivetKit's native Engine spawner reads the storage path from the process
 			// environment. Bun does not copy runtime `process.env` writes there.
-			RIVETKIT_STORAGE_PATH: options.rivetStoragePath,
+			...(options.rivetStoragePath === undefined ? {} : { RIVETKIT_STORAGE_PATH: options.rivetStoragePath }),
 			// workerd compiles Wasm that uses exnref exception handling (`try_table`,
 			// `throw_ref`), which Rust `panic=unwind` builds emit. V8 turns it on by
 			// default from 13.7:
@@ -187,6 +226,17 @@ export async function spawnRuntime(
 				? ["ignore", options.stdout === "stderr" ? 2 : "inherit", "inherit", "ipc"]
 				: ["ignore", "pipe", "pipe", "ipc"],
 	});
+}
+
+export async function spawnRuntime(
+	options: SpawnRuntimeOptions,
+	prestarted?: PrestartedRuntime,
+): Promise<RuntimeProcess> {
+	if (prestarted !== undefined) {
+		const failure = prestarted.earlyFailure();
+		if (failure !== undefined) throw failure;
+	}
+	const child = prestarted?.child ?? forkRuntime(options);
 	if (options.onOutput !== undefined) {
 		const onOutput = options.onOutput;
 		child.stdout?.on("data", (chunk: Buffer) => onOutput(chunk, "stdout"));

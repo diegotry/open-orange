@@ -24,6 +24,7 @@ import {
 } from "./profile.js";
 import { ExpectedFailure } from "../cli/issue-report.js";
 import { isRecord } from "../unknown-values.js";
+import { getVarsForDev, loadWranglerConfigReader, type WranglerConfigReader } from "./wrangler-config.js";
 
 export interface GenerateWranglerTypesOptions {
 	config?: string;
@@ -52,17 +53,6 @@ export interface WranglerApi {
 		rawConfig: Record<string, unknown>;
 	};
 	experimental_generateTypes(options: GenerateWranglerTypesOptions): Promise<unknown>;
-	unstable_convertConfigBindingsToStartWorkerBindings(
-		config: Record<string, unknown>,
-	): Record<string, WranglerBinding>;
-	unstable_getVarsForDev(
-		configPath: string | undefined,
-		envFiles: string[] | undefined,
-		vars: unknown,
-		env: string | undefined,
-		silent?: boolean,
-		secrets?: unknown,
-	): Record<string, WranglerBinding>;
 	unstable_readConfig(
 		args: {
 			config?: string;
@@ -398,11 +388,19 @@ function isWranglerApi(value: unknown): value is WranglerApi {
 	return (
 		isRecord(value) &&
 		typeof value.experimental_generateTypes === "function" &&
-		typeof value.unstable_readConfig === "function" &&
-		typeof value.unstable_convertConfigBindingsToStartWorkerBindings ===
-			"function" &&
-		typeof value.unstable_getVarsForDev === "function"
+		typeof value.experimental_readRawConfig === "function" &&
+		typeof value.unstable_readConfig === "function"
 	);
+}
+
+// The runtime reads the proxy variables for a Worker's fetch(). A malformed one stops the
+// command before it bundles, with an error that names the variable.
+function checkProxyVariables(): void {
+	try {
+		proxyUrlsFromEnvironment();
+	} catch (error: unknown) {
+		throw new ExpectedFailure(error instanceof Error ? error.message : String(error));
+	}
 }
 
 let wranglerApiPromise: Promise<WranglerApi> | undefined;
@@ -416,12 +414,8 @@ function wranglerVersion(): string {
 export async function loadWranglerApi(): Promise<WranglerApi> {
 	wranglerApiPromise ??= (async () => {
 		// Wrangler builds a proxy agent from these variables when it loads, and a malformed one
-		// fails with only "Invalid URL". The runtime reads the same variables for a Worker's fetch().
-		try {
-			proxyUrlsFromEnvironment();
-		} catch (error: unknown) {
-			throw new ExpectedFailure(error instanceof Error ? error.message : String(error));
-		}
+		// fails with only "Invalid URL".
+		checkProxyVariables();
 		// A non-literal import keeps Wrangler's unpublished internal type package
 		// out of Orange's public declarations while using Wrangler's own resolver.
 		const moduleName: string = "wrangler";
@@ -1065,25 +1059,23 @@ function parseSupportedBindings(
 // Wrangler dev layers `.dev.vars` (or `.env` files) over the configured vars.
 // Their entries become secret text bindings, and `secrets.required` limits
 // which keys load.
-// https://github.com/cloudflare/workers-sdk/blob/be87ff0382c53a294e948e49419d25d653c50e86/packages/wrangler/src/dev/dev-vars.ts#L33-L110
 function resolveDevVars(
-	wrangler: WranglerApi,
 	config: WranglerConfig,
 	configPath: string | undefined,
 	environment: string | undefined,
 	runnerEnvironment: Readonly<Record<string, string | undefined>> | undefined,
 ): { secretNames: Set<string>; vars: Record<string, WranglerBinding>; warnings: string[] } {
-	const value = wrangler.unstable_getVarsForDev(
+	const warnings: string[] = [];
+	const secrets = config.raw.secrets;
+	const value: Record<string, WranglerBinding> = getVarsForDev(
 		configPath,
-		undefined,
 		config.vars,
 		environment,
-		true,
-		config.raw.secrets,
+		isRecord(secrets) ? (secrets as { required?: readonly string[] }) : undefined,
+		(message) => warnings.push(message),
 	);
 	// What the runner pool gave this runner overrides the image's `vars`, as `wrangler deploy
 	// --var` and `wrangler secret` do on Cloudflare.
-	const warnings: string[] = [];
 	if (runnerEnvironment !== undefined) {
 		const runner = bindingsFromRunnerEnvironment(runnerEnvironment);
 		for (const [name, text] of Object.entries(runner.vars)) value[name] = { type: "plain_text", value: text };
@@ -1549,51 +1541,21 @@ function parseQueueConsumers(queues: unknown): RuntimeQueueConsumer[] {
 	return consumers;
 }
 
-let wranglerUpdateCheckStarted = false;
-
-/**
- * True once Wrangler started its npm update check. The check's socket keeps the
- * process alive until npm answers, so the CLI exits explicitly after it.
- */
-export function hasWranglerUpdateCheckStarted(): boolean {
-	return wranglerUpdateCheckStarted;
-}
-
-// Wrangler accepts unknown config fields and only logs a warning, so a typo such
-// as `kv_namespace` silently drops a binding. `unstable_readConfig` does not
-// return its diagnostics, so Orange captures the rendered warnings for the one
-// synchronous call and fails on each "Unexpected fields found" line that has a
-// value. An empty field binds nothing, and a newer Wrangler writes one empty for
-// each binding type it knows (4.169 added `realtimekit: []`), so Orange ignores
-// those and reports them.
+// Wrangler accepts unknown config fields and only warns, so a typo such as
+// `kv_namespace` silently drops a binding. Orange fails on each "Unexpected fields
+// found" warning line that has a value. An empty field binds nothing, and a newer
+// Wrangler writes one empty for each binding type it knows (4.169 added
+// `realtimekit: []`), so Orange ignores those and reports them. It shows no other
+// configuration warning.
 function readConfigRejectingUnknownFields(
-	wrangler: WranglerApi,
-	args: Parameters<WranglerApi["unstable_readConfig"]>[0],
+	reader: WranglerConfigReader,
+	args: { config?: string; env?: string; script?: string },
 	useRedirectIfAvailable: boolean,
 ): { ignoredFields: string[]; value: unknown } {
-	const captured: string[] = [];
-	const originalWarn = console.warn;
-	const originalLevel = process.env.WRANGLER_LOG;
-	// Wrangler skips warnings below its log level, so force the level for this call.
-	process.env.WRANGLER_LOG = "warn";
-	console.warn = (...parts: unknown[]) => {
-		captured.push(parts.map(String).join(" "));
-	};
-	let value: unknown;
-	try {
-		value = wrangler.unstable_readConfig(args, { hideWarnings: false, useRedirectIfAvailable });
-	} finally {
-		console.warn = originalWarn;
-		if (originalLevel === undefined) delete process.env.WRANGLER_LOG;
-		else process.env.WRANGLER_LOG = originalLevel;
-	}
-	const unknownFields = parseUnknownFieldWarnings(captured.join("\n"));
+	const { config: value, warnings } = reader.readConfig(args, useRedirectIfAvailable);
+	const unknownFields = parseUnknownFieldWarnings(warnings);
 	if (unknownFields.length === 0) return { ignoredFields: [], value };
-	// Unknown fields also start Wrangler's npm update check, which logs a hint
-	// later. Keep that hint off standard output, which may carry JSON Lines.
-	process.env.WRANGLER_LOG = "error";
-	wranglerUpdateCheckStarted = true;
-	const { rawConfig } = wrangler.experimental_readRawConfig(args, { useRedirectIfAvailable });
+	const rawConfig = reader.readRawConfig(args, useRedirectIfAvailable);
 	const refused: string[] = [];
 	const ignoredFields: string[] = [];
 	for (const field of unknownFields) {
@@ -1662,8 +1624,9 @@ function stableJson(value: unknown): string {
 export async function loadWranglerConfiguration(
 	options: LoadWranglerConfigurationOptions = {},
 ): Promise<ResolvedWranglerConfiguration> {
-	const wrangler = await loadWranglerApi();
-	const { ignoredFields, value: readConfig } = readConfigRejectingUnknownFields(wrangler, {
+	checkProxyVariables();
+	const reader = await loadWranglerConfigReader();
+	const { ignoredFields, value: readConfig } = readConfigRejectingUnknownFields(reader, {
 		...(options.configPath === undefined
 			? {}
 			: { config: resolve(options.configPath) }),
@@ -1729,11 +1692,10 @@ export async function loadWranglerConfiguration(
 			? undefined
 			: { command: config.build.command, cwd: resolve(configDirectory, config.build.cwd ?? ".") };
 	const workerName = config.name;
-	const configuredBindings = wrangler.unstable_convertConfigBindingsToStartWorkerBindings(
+	const configuredBindings = reader.convertBindings(
 		options.deployed === true ? withoutPreviewNames(config.raw) : config.raw,
 	);
 	const devVars = resolveDevVars(
-		wrangler,
 		config,
 		userConfigPath,
 		options.environment,
