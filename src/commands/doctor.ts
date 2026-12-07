@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
@@ -142,7 +142,7 @@ async function checkBundle(config: ResolvedWranglerConfiguration): Promise<Check
 			outputPath: join(directory, "worker.mjs"),
 		});
 		return {
-			detail: `${relative(process.cwd(), config.entrypoint)} · ${Math.ceil(bundle.bytes.byteLength / 1024)} KB`,
+			detail: `${relative(process.cwd(), config.entrypoint)} · ${Math.ceil((await stat(bundle.outputPath)).size / 1024)} KB`,
 			id: "bundle",
 			status: "ok",
 			title,

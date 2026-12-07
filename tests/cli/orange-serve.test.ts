@@ -1117,8 +1117,8 @@ test("under orange serve, request.url takes the scheme the gateway forwards, and
 	}
 });
 
-// Sums the resident memory of a process and its children, in MiB, from /proc.
-async function treeRssMiB(pid: number): Promise<number> {
+// The resident memory of a process, and of it and its children, in MiB, from /proc.
+async function rssMiB(pid: number): Promise<{ own: number; tree: number }> {
 	const { readFile, readdir } = await import("node:fs/promises");
 	const children = new Map<number, number[]>();
 	const rss = new Map<number, number>();
@@ -1136,12 +1136,16 @@ async function treeRssMiB(pid: number): Promise<number> {
 		total += rss.get(next) ?? 0;
 		pending.push(...(children.get(next) ?? []));
 	}
-	return total / 1024;
+	return { own: (rss.get(pid) ?? 0) / 1024, tree: total / 1024 };
 }
 
 // Measured on the devbox, 2026-11-06: 3765 MiB before orange serve dropped the unused inline
 // source map and stopped esbuild after bundling, 1485 MiB after.
 const largeWorkerLimitMiB = 2400;
+// orange serve itself, without its runtime. esbuild writes the bundle, so the bundle never passes
+// through this process. Measured on the devbox, 2026-12-07: 265-277 MiB when the bundle came back
+// into Node, 177-179 MiB after.
+const serveParentLimitMiB = 230;
 
 test("a large Worker under orange serve keeps its deployment's memory small", { skip: process.platform !== "linux", timeout: 240_000 }, async () => {
 	const engine = await startStandaloneEngine();
@@ -1160,8 +1164,9 @@ test("a large Worker under orange serve keeps its deployment's memory small", { 
 		assert.deepEqual(await response.json(), { functions: 200_000 }, serve.output());
 		const pid = serve.child.pid;
 		assert.ok(pid !== undefined);
-		const used = await treeRssMiB(pid);
-		assert.ok(used < largeWorkerLimitMiB, `orange serve uses ${Math.round(used)} MiB`);
+		const { own, tree } = await rssMiB(pid);
+		assert.ok(tree < largeWorkerLimitMiB, `orange serve uses ${Math.round(tree)} MiB`);
+		assert.ok(own < serveParentLimitMiB, `orange serve itself uses ${Math.round(own)} MiB`);
 	} finally {
 		await stopServe(serve);
 		await project.dispose();

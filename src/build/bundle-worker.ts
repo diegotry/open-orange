@@ -41,7 +41,6 @@ export interface ModuleRule {
 }
 
 export interface WorkerBundle {
-	bytes: Uint8Array;
 	outputPath: string;
 	/**
 	 * Each import that a module rule matched, under the name Wrangler uploads it as. The bundle
@@ -504,7 +503,9 @@ export async function bundleWorker(
 					sourcemap: options.sourcemap === false ? false : "inline",
 					target: "node24",
 					treeShaking: true,
-					write: false,
+					// esbuild writes the bundle itself, so a large Worker never passes through this
+					// process's memory, which `orange serve` keeps for the life of the node.
+					write: true,
 				});
 			} catch (error) {
 				if (!isBuildFailure(error)) {
@@ -525,21 +526,12 @@ export async function bundleWorker(
 			}
 		}
 	};
-	const result = await bundle();
-	const output = result.outputFiles?.find(
-		(file) => resolve(file.path) === outputPath,
-	);
-	if (output === undefined) {
-		throw new Error("esbuild did not produce the requested Worker bundle");
-	}
-	await mkdir(dirname(outputPath), { recursive: true });
-	await writeFile(outputPath, output.contents);
+	await bundle();
 	const warnings = [...deferred.values()].map(
 		({ importer, specifier }) =>
 			`${relative(root, importer)} imports ${JSON.stringify(specifier)}, which fails when that module evaluates`,
 	);
 	return {
-		bytes: new Uint8Array(output.contents),
 		outputPath,
 		ruleModules: [...ruleModules].map(([name, path]) => ({ name, path })),
 		warnings,
