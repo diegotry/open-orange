@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -43,7 +43,7 @@ test("bundles a controlled ESM Worker with all entrypoint exports", async () => 
 			outputPath,
 		});
 		assert.equal(bundle.outputPath, outputPath);
-		assert.ok(bundle.bytes.byteLength > 0);
+		assert.ok((await stat(outputPath)).size > 0);
 
 		const workerModule: unknown = await import(pathToFileURL(outputPath).href);
 		assert.equal(isWorkerModule(workerModule), true);
