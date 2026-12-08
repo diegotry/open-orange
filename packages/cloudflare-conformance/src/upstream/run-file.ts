@@ -885,9 +885,9 @@ export async function runUpstreamFile(
 									: String(error),
 						};
 				// Restart so later tests in the file still get a real result. The engine keeps running
-				// and the new `orange dev` reattaches to it. The engine expires the killed envoy when
-				// its connection closes. A killed engine cannot do that, so a restarted engine would
-				// still route actors to the dead envoy until the envoy lost threshold passes.
+				// and the new `orange dev` reattaches to it. The first request to each of the killed
+				// envoy's actors starts it again on the new envoy, once the engine counts the killed
+				// envoy as gone (the node lost threshold plus a 5 s margin).
 				await killAndWait(killOrangeProcessGroup);
 				if (Date.now() >= deadline) {
 					break;

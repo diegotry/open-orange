@@ -565,7 +565,10 @@ test("serves the first Durable Object request after a killed runtime restarts", 
 		assert.equal(after.status, 200, diagnostics.join("\n"));
 		// The counter lives in memory, so a fresh instance on the new runtime served the request.
 		assert.deepEqual(await after.json(), { value: 1 });
-		// A request routed to the dead envoy fails after the gateway's retry budget of about 19 seconds.
+		// The gateway finds the actor on the dead envoy, has the Engine start it again on the new
+		// envoy, and holds the request until it is ready: the node lost threshold of 7 s that
+		// `orange dev` gives its Engine (internal/ports.ts), plus the Engine's 5 s margin. An actor
+		// put to sleep while on the dead envoy waits for the Engine's stop resends instead.
 		assert.ok(
 			elapsed < 15_000,
 			`Expected the restarted runtime to serve the actor promptly; observed ${elapsed}ms`,

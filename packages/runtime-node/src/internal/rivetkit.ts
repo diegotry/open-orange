@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { fetch as undiciFetch, Headers as UndiciHeaders, type RequestInit } from "undici";
+import { Headers as UndiciHeaders } from "undici";
 
 import {
 	actorGatewayRequest,
@@ -14,8 +14,7 @@ import {
 	type IssuedActorToken,
 } from "./actor-gateway-tokens.js";
 import { rivetControlCredential, rivetToken } from "./rivet-credentials.js";
-import { durableStreamActorName } from "./durable-stream.js";
-import { servicesPoolName, startServices, type ServicesProcess } from "./services-process.js";
+import { startServices, type ServicesProcess } from "./services-process.js";
 import { startOutboundWork } from "./outbound-work.js";
 import { connectDirectlyToRivetEngine, workerFetchDispatcher } from "./worker-fetch-dispatcher.js";
 import {
@@ -788,7 +787,6 @@ export function createRivetRegistry(
 				await registry.startAndWait();
 				return;
 			}
-			const startedAt = Date.now();
 			const endpoint = `http://${engineHost}:${options.enginePort}`;
 			// Services boots while the registry starts.
 			services =
@@ -806,174 +804,8 @@ export function createRivetRegistry(
 				await services?.stop();
 				throw error;
 			}
-			if (services !== undefined) {
-				// Streams of a Services process that a crash or a kill ended stay routed to it until
-				// the Engine's lost threshold passes, as Orange's own actors do.
-				await sleepActorsOfExitedHosts({
-					actorNames: [durableStreamActorName],
-					endpoint,
-					namespace: options.namespace,
-					poolName: servicesPoolName,
-					startedAt,
-				});
-			}
-			await sleepActorsOfExitedHosts({
-				actorNames: Object.keys(options.use),
-				endpoint: `http://${engineHost}:${options.enginePort}`,
-				namespace: options.namespace,
-				// RivetKit resolves the envoy pool the same way when none is given.
-				poolName: options.poolName ?? process.env.RIVET_POOL ?? "default",
-				startedAt,
-			});
 		},
 	};
-}
-
-const sleepCallConcurrency = 4;
-
-interface SleepActorsOfExitedHostsOptions {
-	actorNames: readonly string[];
-	endpoint: string;
-	namespace: string;
-	poolName: string;
-	startedAt: number;
-}
-
-// The local Engine outlives `orange dev`. When an earlier `orange dev` exited without a
-// graceful shutdown, for example after SIGKILL, the Engine keeps routing its running actors
-// to that dead envoy until the envoy lost threshold passes. Requests in that window fail
-// after the gateway's retry budget. A sleeping actor is not routed to an envoy, so its next
-// request waits for the Engine to restart it on this process's envoy instead.
-// Only actors of this process's envoy pool are swept. In a multi-Worker session, actors
-// with the same name in another Worker's pool run on that Worker's live envoy.
-export async function sleepActorsOfExitedHosts(
-	options: SleepActorsOfExitedHostsOptions,
-): Promise<void> {
-	// RivetKit authenticates to a local Engine with RIVET_TOKEN or the token `default`.
-	const authorization = `Bearer ${rivetToken() ?? "default"}`;
-	const staleActorIds: string[] = [];
-	for (const name of options.actorNames) {
-		let cursor: string | undefined;
-		do {
-			const url = new URL("/actors", options.endpoint);
-			url.searchParams.set("namespace", options.namespace);
-			url.searchParams.set("name", name);
-			if (cursor !== undefined) url.searchParams.set("cursor", cursor);
-			const page = parseEngineActorPage(
-				await requestEngineApi(url, { headers: { authorization } }),
-			);
-			for (const actor of page.actors) {
-				// Actors that this process's envoy started became connectable after startup.
-				if (
-					actor.pool === options.poolName &&
-					actor.connectableTs !== null &&
-					actor.connectableTs < options.startedAt
-				) {
-					staleActorIds.push(actor.actorId);
-				}
-			}
-			cursor = page.actors.length > 0 ? page.cursor : undefined;
-		} while (cursor !== undefined);
-	}
-	// A restart can find thousands of stale actors. A few workers send the sleep calls, so the
-	// Engine does not get one connection per actor. After a failure, no new call starts, and the
-	// calls already sent finish before the failure propagates.
-	let nextActor = 0;
-	let failed = false;
-	let failure: unknown;
-	await Promise.all(
-		Array.from({ length: Math.min(sleepCallConcurrency, staleActorIds.length) }, async () => {
-			while (!failed && nextActor < staleActorIds.length) {
-				const actorId = staleActorIds[nextActor++]!;
-				try {
-					const url = new URL(
-						`/actors/${encodeURIComponent(actorId)}/sleep`,
-						options.endpoint,
-					);
-					url.searchParams.set("namespace", options.namespace);
-					await requestEngineApi(url, {
-						body: "{}",
-						headers: { authorization, "content-type": "application/json" },
-						method: "POST",
-					});
-				} catch (error) {
-					if (!failed) failure = error;
-					failed = true;
-				}
-			}
-		}),
-	);
-	if (failed) throw failure;
-}
-
-interface EngineActor {
-	actorId: string;
-	connectableTs: number | null;
-	pool: string;
-}
-
-interface EngineActorPage {
-	actors: EngineActor[];
-	cursor: string | undefined;
-}
-
-function parseEngineActorPage(page: unknown): EngineActorPage {
-	const actors = isRecord(page) ? page.actors : undefined;
-	const pagination = isRecord(page) ? page.pagination : undefined;
-	if (!Array.isArray(actors) || !isRecord(pagination)) {
-		throw new Error("The Rivet Engine returned an invalid actor list");
-	}
-	return {
-		actors: actors.map(parseEngineActor),
-		cursor: typeof pagination.cursor === "string" ? pagination.cursor : undefined,
-	};
-}
-
-function parseEngineActor(actor: unknown): EngineActor {
-	if (
-		!isRecord(actor) ||
-		typeof actor.actor_id !== "string" ||
-		typeof actor.pool !== "string" ||
-		(actor.connectable_ts !== null && typeof actor.connectable_ts !== "number")
-	) {
-		throw new Error("The Rivet Engine returned an invalid actor");
-	}
-	return {
-		actorId: actor.actor_id,
-		connectableTs: actor.connectable_ts,
-		pool: actor.pool,
-	};
-}
-
-// The Engine's depot answers `unavailable` or `overloaded` while it cannot open a volume yet, and
-// opens it again after a backoff of up to 5 s. Both callers read or put an actor to sleep, so they
-// can send the same request again.
-// https://github.com/rivet-dev/rivet/blob/e5ed3911ebff8ddc35c08b3f6c6eb3f795d042f9/engine/packages/depot-worker/src/command/volume_host.rs#L400-L407
-// https://github.com/rivet-dev/rivet/blob/e5ed3911ebff8ddc35c08b3f6c6eb3f795d042f9/engine/packages/depot-worker/src/command/volume_host.rs#L474-L494
-const engineStorageRetryMs = 20_000;
-
-async function requestEngineApi(url: URL, init: RequestInit): Promise<unknown> {
-	const deadline = Date.now() + engineStorageRetryMs;
-	for (let attempt = 0; ; attempt++) {
-		const response = await undiciFetch(url, init);
-		if (response.ok) return response.json();
-		const text = await response.text();
-		if (!isTransientEngineStorageError(text) || Date.now() > deadline) {
-			throw new Error(
-				`Rivet Engine request ${init.method ?? "GET"} ${url.pathname} failed with status ${response.status}: ${text}`,
-			);
-		}
-		await delay(Math.min(100 * 2 ** attempt, 2_000));
-	}
-}
-
-function isTransientEngineStorageError(body: string): boolean {
-	try {
-		const error: unknown = JSON.parse(body);
-		return isRecord(error) && error.group === "depot" && (error.code === "unavailable" || error.code === "overloaded");
-	} catch {
-		return false;
-	}
 }
 
 // Enough actor IDs for every object a busy node calls, so a stub made for each request costs no lookup.

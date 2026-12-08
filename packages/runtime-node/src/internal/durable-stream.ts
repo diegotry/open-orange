@@ -7,7 +7,7 @@ import type { RivetActorClient, RivetActorHandle } from "./rivetkit.js";
 // Services HTTP facade does, so it needs no port of the facade and works from every node of a
 // cluster.
 // https://github.com/rivet-dev/durable-streams/blob/09fcd92/src/facade.rs#L72-L269
-export const durableStreamActorName = "durableStream";
+const durableStreamActorName = "durableStream";
 
 const tenantScope = "default";
 // The actor reads each protocol header from `x-rivet-ds-h-<name>` as base64url.
