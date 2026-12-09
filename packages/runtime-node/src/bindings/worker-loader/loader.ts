@@ -23,7 +23,7 @@ import {
 } from "./session.js";
 import type { CapnWebStub } from "../durable-objects/rpc/capnweb.js";
 import { errorMessage, isRecord } from "../unknown-values.js";
-import { WorkerLoaderLimitError } from "./errors.js";
+import { agentOsLimitCode, WorkerLoaderLimitError } from "./errors.js";
 import {
 	defaultMaxWebSocketBufferBytes,
 	maxWebSocketBufferBytesCap,
@@ -350,7 +350,9 @@ export const maxWorkersSetting = "ORANGE_WORKER_LOADER_MAX_WORKERS";
 export const idleTimeoutSetting = "ORANGE_WORKER_LOADER_IDLE_TIMEOUT_MS";
 export const maxVmHeapSetting = "ORANGE_WORKER_LOADER_MAX_VM_HEAP_MB";
 export const maxVmCpuTimeSetting = "ORANGE_WORKER_LOADER_MAX_VM_CPU_TIME_MS";
-const defaultMaxWorkers = 32;
+// agentOS's own default ceiling of live guest processes (`runtime.executor.maxActiveVms`). Host
+// memory runs out before this, so it bounds a runaway app, not normal load.
+const defaultMaxWorkers = 4_096;
 const defaultIdleTimeoutMs = 30_000;
 // The largest `vmLimits` a code callback may ask for, unless the runtime settings raise them.
 const defaultMaxVmHeapMb = 4_096;
@@ -390,8 +392,9 @@ function positiveIntegerSetting(
 }
 
 // Bounds the dynamic Workers that run at once across every Worker Loader binding of the runtime.
-// Each one is an agentOS VM and a Node.js process, about 54 MiB. At the limit, a new Worker stops
-// the least recently used idle one. A Worker with a call in flight is never stopped.
+// Each one is an agentOS VM and a Node.js process. At the limit, a new Worker stops the least
+// recently used idle one. A Worker with a call in flight is never stopped: with none idle, the new
+// Worker is refused with a retryable error, and agentOS's own limits refuse the same way.
 export class DynamicWorkerPool {
 	readonly idleTimeoutMs: number;
 	readonly maxWorkers: number;
@@ -447,6 +450,7 @@ export class DynamicWorkerPool {
 			if (!evicted) {
 				throw new WorkerLoaderLimitError(
 					`OpenOrange cannot start another dynamic Worker: ${this.#live.size} are running, none is idle, and the limit is ${this.maxWorkers}. Raise ${maxWorkersSetting} or let calls finish first.`,
+					"max_workers",
 				);
 			}
 		}
@@ -661,6 +665,15 @@ class DynamicWorker {
 	// Like workerd, an isolate that abortIsolate() ended fails its calls with an internal error,
 	// and the reason goes only to the log under the same reference.
 	#exitError(reason: string): Error {
+		// agentOS can refuse a new process for one of its limits after spawn() returns, as its exit.
+		// Before the Worker has started, that is a refusal to retry, not a crash.
+		const limit = this.#session === undefined ? agentOsLimitCode(reason) : undefined;
+		if (limit !== undefined) {
+			return new WorkerLoaderLimitError(
+				`OpenOrange cannot start the process for dynamic Worker ${this.#label} now: ${reason}. Retry later.`,
+				limit,
+			);
+		}
 		if (this.#abortReason === undefined) {
 			return new Error(`Dynamic Worker ${this.#label} exited unexpectedly (${reason}).`);
 		}

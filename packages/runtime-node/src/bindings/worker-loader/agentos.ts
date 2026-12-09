@@ -21,6 +21,7 @@ import type { AgentOs } from "@rivet-dev/agentos";
 
 import { onRuntimeClose } from "../../internal/close-hooks.js";
 import { errorMessage, isRecord } from "../unknown-values.js";
+import { agentOsLimitCode, WorkerLoaderLimitError } from "./errors.js";
 import type { WorkerChild, WorkerFile, WorkerHost, WorkerLoaderBackend, WorkerMount, WorkerVmLimits } from "./loader.js";
 
 // Where the child and runtime modules live inside each VM.
@@ -64,11 +65,25 @@ async function workerMountConfigs(bundleDirectory: string, mounts: readonly Work
 	);
 }
 
-function bootError(error: unknown): Error {
-	const message = errorMessage(error);
-	return new Error(
-		`OpenOrange cannot boot the agentOS VM for a dynamic Worker: ${message}. Dynamic Workers never run on the host.`,
+// A retryable WorkerLoaderLimitError when agentOS refused for one of its limits, else undefined.
+function agentOsLimitError(what: string, error: unknown): WorkerLoaderLimitError | undefined {
+	// agentOS keeps the rejection's message when it wraps one.
+	const code = agentOsLimitCode(errorMessage(error));
+	if (code === undefined) return undefined;
+	return new WorkerLoaderLimitError(
+		`OpenOrange cannot ${what} for a dynamic Worker now: ${errorMessage(error)}. Retry later.`,
+		code,
 		{ cause: error },
+	);
+}
+
+function bootError(error: unknown): Error {
+	return (
+		agentOsLimitError("boot the agentOS VM", error) ??
+		new Error(
+			`OpenOrange cannot boot the agentOS VM for a dynamic Worker: ${errorMessage(error)}. Dynamic Workers never run on the host.`,
+			{ cause: error },
+		)
 	);
 }
 
@@ -366,10 +381,15 @@ export class AgentOsWorkerLoaderBackend implements WorkerLoaderBackend {
 	}
 
 	async #spawn(vm: AgentOs, root: string, owned: OwnedVm): Promise<VmChild> {
-		const child = await spawnVmChild(vm, root, {
-			dispose: () => owned.dispose(),
-			report: (message) => this.#options.onDiagnostic(message),
-		});
+		let child: VmChild;
+		try {
+			child = await spawnVmChild(vm, root, {
+				dispose: () => owned.dispose(),
+				report: (message) => this.#options.onDiagnostic(message),
+			});
+		} catch (error: unknown) {
+			throw agentOsLimitError("start the process", error) ?? error;
+		}
 		const entry = { exited: child.exited, kill: () => child.kill() };
 		this.#children.add(entry);
 		void child.exited.then(() => this.#children.delete(entry));

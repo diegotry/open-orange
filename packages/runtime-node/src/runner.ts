@@ -59,6 +59,7 @@ import { AgentOsWorkerLoaderBackend, workerLoaderPoolSize } from "./bindings/wor
 import {
 	DynamicWorkerPool,
 	WorkerLoader,
+	WorkerLoaderLimitError,
 	workerLoaderVmBundlePath,
 	type WorkerLoaderBackend,
 } from "./bindings/worker-loader/loader.js";
@@ -245,6 +246,14 @@ let sharedWorkerLoaderPool: DynamicWorkerPool | undefined;
 function workerLoaderPool(warn: (message: string) => void): DynamicWorkerPool {
 	sharedWorkerLoaderPool ??= DynamicWorkerPool.fromSettings(runtimeSettings(), warn);
 	return sharedWorkerLoaderPool;
+}
+
+// A Worker that does not catch a retryable WorkerLoaderLimitError is out of dynamic Worker capacity
+// for now, not broken, so the client gets 503 and when to retry. Cloudflare answers a Worker that
+// cannot run for platform limits with 503 too. Other errors stay a 500.
+const retryAfterSeconds = "1";
+function isOutOfDynamicWorkers(error: unknown): boolean {
+	return error instanceof WorkerLoaderLimitError && error.retryable;
 }
 
 function requestHeaders(request: IncomingMessage): Headers {
@@ -1254,8 +1263,10 @@ export async function startRuntime(
 				reportWaitUntil(dispatch.waitUntil);
 			} catch (error: unknown) {
 				send({ ...errorDetails(error), type: "request-error" });
+				const unavailable = isOutOfDynamicWorkers(error);
 				if (!outgoing.headersSent) {
-					outgoing.statusCode = 500;
+					outgoing.statusCode = unavailable ? 503 : 500;
+					if (unavailable) outgoing.setHeader("retry-after", retryAfterSeconds);
 					outgoing.setHeader("content-type", "text/plain; charset=utf-8");
 					// The Worker's headers may hold `Connection: keep-alive` from before the error.
 					if (!outgoing.shouldKeepAlive) outgoing.setHeader("connection", "close");
@@ -1263,7 +1274,7 @@ export async function startRuntime(
 				if (outgoing.headersSent) {
 					outgoing.destroy(error instanceof Error ? error : undefined);
 				} else {
-					outgoing.end("Internal Server Error");
+					outgoing.end(unavailable ? "Service Unavailable" : "Internal Server Error");
 				}
 			}
 		})();
@@ -1321,8 +1332,16 @@ export async function startRuntime(
 			} catch (error: unknown) {
 				if (workerSocket !== null) closeUncoupledWorkerWebSocket(workerSocket);
 				send({ ...errorDetails(error), type: "request-error" });
-				writeUpgradeFailure(socket);
-				reportRequest(incoming, 500, startedAt);
+				if (isOutOfDynamicWorkers(error)) {
+					await writeRejectedUpgrade(
+						socket,
+						new Response("Service Unavailable", { headers: { "retry-after": retryAfterSeconds }, status: 503 }),
+					);
+					reportRequest(incoming, 503, startedAt);
+				} else {
+					writeUpgradeFailure(socket);
+					reportRequest(incoming, 500, startedAt);
+				}
 			}
 		})();
 		drain.track(handled);

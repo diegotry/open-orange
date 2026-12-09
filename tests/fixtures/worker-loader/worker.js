@@ -162,6 +162,14 @@ const tickerCode = (ticker) => ({
 	env: { TICKER: ticker },
 });
 
+// Holds a dynamic Worker's call until /release.
+export class Gate extends WorkerEntrypoint {
+	wait() {
+		held += 1;
+		return gate;
+	}
+}
+
 export class Outbound extends WorkerEntrypoint {
 	fetch(request) {
 		return new Response(`outbound saw ${new URL(request.url).pathname}`);
@@ -322,7 +330,50 @@ function wasmWithData(data) {
 	return out;
 }
 
+const sleepCode = {
+	compatibilityDate: "2026-09-03",
+	mainModule: "main.js",
+	modules: {
+		"main.js": `export default { async sleep(ms) { await new Promise((r) => setTimeout(r, ms)); return ms; } };`,
+	},
+};
+
+// A Worker whose call lasts until the parent opens the gate, so the Worker stays busy until then.
+const gateCode = {
+	compatibilityDate: "2026-09-03",
+	mainModule: "main.js",
+	modules: {
+		"main.js": `export default { async hold(_, env) { await env.GATE.wait(); return "released"; } };`,
+	},
+};
+let held = 0;
+let openGate = () => undefined;
+let gate = new Promise((resolve) => {
+	openGate = resolve;
+});
+
+// A Worker that accepts a WebSocket.
+const webSocketCode = {
+	compatibilityDate: "2026-09-03",
+	mainModule: "main.js",
+	modules: {
+		"main.js": `export default { fetch() { const [client, server] = Object.values(new WebSocketPair()); server.accept(); return new Response(null, { status: 101, webSocket: client }); } };`,
+	},
+};
+
 const routes = {
+	// One new Worker and one call. Its errors reach the runtime uncaught.
+	async one(env) {
+		return env.LOADER.load(sleepCode).getEntrypoint().sleep(0);
+	},
+	// One new Worker and one call, with the fields of its error.
+	async caught(env) {
+		try {
+			return { value: await env.LOADER.load(sleepCode).getEntrypoint().sleep(0) };
+		} catch (error) {
+			return { error: { code: error.code, name: error.name, retryable: error.retryable } };
+		}
+	},
 	// Loads a ticking Worker and calls it once. The stub stays referenced after this request, but
 	// as on workerd it belongs to this request, so it stops holding the Worker when the request ends.
 	async "tick-start"(env, ctx) {
@@ -360,6 +411,23 @@ const routes = {
 	},
 	async ticks() {
 		return ticks;
+	},
+	// One new Worker, busy in a call until /release. Its errors reach the runtime uncaught.
+	async hold(env, ctx) {
+		const code = { ...gateCode, env: { GATE: ctx.exports.Gate({ props: {} }) } };
+		return env.LOADER.load(code).getEntrypoint().hold(null);
+	},
+	// How many Workers wait at the gate.
+	async held() {
+		return held;
+	},
+	async release() {
+		openGate();
+		held = 0;
+		gate = new Promise((resolve) => {
+			openGate = resolve;
+		});
+		return true;
 	},
 	// A loaded Worker keeps the stubs its code gave it, its globalOutbound and those in env, for as
 	// long as it stays loaded, so a later request that reuses it reaches them too.
@@ -1117,6 +1185,7 @@ export default {
 		if (url.pathname === "/stream") {
 			return streamThroughDynamicWorker(env, ctx, url.searchParams.get("drop") === "1");
 		}
+		if (url.pathname === "/ws") return env.LOADER.load(webSocketCode).getEntrypoint().fetch(request);
 		const route = routes[url.pathname.slice(1)];
 		if (route === undefined) return new Response("not found", { status: 404 });
 		return Response.json(await route(env, ctx, request));

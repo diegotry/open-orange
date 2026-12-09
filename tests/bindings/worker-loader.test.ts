@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { glob, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, glob, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { builtinModules } from "node:module";
+import { request as httpRequest } from "node:http";
 import { dirname, join } from "node:path";
 import test from "node:test";
 
+import { resolvePublishedSidecarBinary } from "@rivet-dev/agentos";
 import { build, type Plugin } from "esbuild";
 
 import { copyProject, isRecord, repositoryRoot, startOrangeDev, waitFor, withOrangeDev } from "../harness/orange-dev.js";
@@ -381,6 +383,96 @@ test("keeps a dynamic Worker running until every body it streams ends, and frees
 			loaded: { value: 1 },
 		});
 	}, { environment });
+});
+
+test("runs 64 busy dynamic Workers at once with default settings", async () => {
+	await withOrangeDev("worker-loader", async (dev) => {
+		// Each request's Worker stays in a call until all 64 wait at the gate, so all 64 run at once.
+		const holding = Array.from({ length: 64 }, () => fetch(`${dev.origin}/hold`));
+		await waitFor("64 Workers wait at the gate", async () => (await dev.json("/held")) === 64, 120_000);
+		await dev.json("/release");
+		for (const response of await Promise.all(holding)) {
+			assert.equal(response.status, 200, await response.clone().text());
+			assert.equal(await response.json(), "released");
+		}
+	});
+});
+
+// Sends a WebSocket upgrade and resolves with the HTTP response that refused it.
+function refusedUpgrade(url: string): Promise<{ retryAfter: string | undefined; status: number | undefined }> {
+	return new Promise((resolveRefusal, rejectRefusal) => {
+		const upgrade = httpRequest(url, {
+			headers: {
+				connection: "Upgrade",
+				"sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+				"sec-websocket-version": "13",
+				upgrade: "websocket",
+			},
+		});
+		upgrade.on("response", (response) => {
+			response.resume();
+			resolveRefusal({ retryAfter: response.headers["retry-after"], status: response.statusCode });
+		});
+		upgrade.on("upgrade", (_response, socket) => {
+			socket.destroy();
+			rejectRefusal(new Error("The WebSocket upgrade was accepted"));
+		});
+		upgrade.on("error", rejectRefusal);
+		upgrade.end();
+	});
+}
+
+test("answers 503 with Retry-After when every dynamic Worker is busy at the limit, and 200 once one is free", async () => {
+	await withOrangeDev("worker-loader", async (dev) => {
+		// 8 requests at once, each wanting a Worker that stays busy. 2 fit the limit, and the other 6
+		// are refused at once.
+		const responses = Array.from({ length: 8 }, () => fetch(`${dev.origin}/hold`));
+		const finished: Response[] = [];
+		for (const response of responses) void response.then((value) => finished.push(value), () => undefined);
+		await waitFor("2 Workers wait at the gate", async () => (await dev.json("/held")) === 2, 30_000);
+		await waitFor("6 requests are refused", () => finished.length === 6, 30_000);
+		for (const response of finished) {
+			assert.equal(response.status, 503, await response.clone().text());
+			assert.equal(response.headers.get("retry-after"), "1");
+		}
+		// A Worker that catches the refusal sees a typed, retryable error. A WebSocket upgrade gets the same 503.
+		assert.deepEqual(await dev.json("/caught"), {
+			error: { code: "max_workers", name: "WorkerLoaderLimitError", retryable: true },
+		});
+		assert.deepEqual(await refusedUpgrade(`${dev.origin}/ws`), { retryAfter: "1", status: 503 });
+
+		// Once the busy Workers finish, they are idle, and a new Worker takes a slot.
+		await dev.json("/release");
+		const statuses = (await Promise.all(responses)).map((response) => response.status).sort();
+		assert.deepEqual(statuses, [200, 200, 503, 503, 503, 503, 503, 503]);
+		assert.equal(await dev.json("/one"), 0);
+	}, { environment: { ORANGE_WORKER_LOADER_MAX_WORKERS: "2" } });
+});
+
+test("answers 503 with Retry-After when agentOS refuses a dynamic Worker for its own limit", async () => {
+	// A sidecar that allows 1 live guest process, so a second busy Worker hits agentOS's limit, not
+	// OpenOrange's. agentOS reads the limit from this flag of its sidecar.
+	const directory = await mkdtemp(join(tmpdir(), "orange-agentos-limit-"));
+	const sidecar = join(directory, "agentos-sidecar");
+	await writeFile(sidecar, `#!/bin/sh\nexec ${JSON.stringify(resolvePublishedSidecarBinary())} "$@" --max-active-vms 1\n`);
+	await chmod(sidecar, 0o755);
+	try {
+		const environment = { AGENTOS_SIDECAR_BIN: sidecar, ORANGE_WORKER_LOADER_POOL_SIZE: "0" };
+		await withOrangeDev("worker-loader", async (dev) => {
+			const holding = fetch(`${dev.origin}/hold`);
+			await waitFor("a Worker holds agentOS's only process", async () => (await dev.json("/held")) === 1, 30_000);
+			const refused = await fetch(`${dev.origin}/one`);
+			assert.equal(refused.status, 503, await refused.text());
+			assert.equal(refused.headers.get("retry-after"), "1");
+			assert.deepEqual(await dev.json("/caught"), {
+				error: { code: "ERR_AGENTOS_VM_EXECUTOR_LIMIT", name: "WorkerLoaderLimitError", retryable: true },
+			});
+			await dev.json("/release");
+			assert.equal((await holding).status, 200);
+		}, { environment });
+	} finally {
+		await rm(directory, { force: true, recursive: true });
+	}
 });
 
 test("refuses to start with an idle timeout that Node.js timers cannot hold", async () => {

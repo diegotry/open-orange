@@ -132,16 +132,41 @@ agentOS's limits apply:
 | One JavaScript or CommonJS module | No set limit. In a test, 17 MiB worked. | Orange adds no check. |
 | One text, JSON, Wasm, or data module | No set limit. In a test, 20 MiB worked. | Orange adds no check. |
 | `env` | No set limit. In a test with agentOS 0.4.1, 5 MiB worked. | At 10 MiB, the dynamic Worker exited with code 1. |
-| Running dynamic Workers, across all Worker Loader bindings | 32. Set `ORANGE_WORKER_LOADER_MAX_WORKERS` to change it. | A new dynamic Worker stops the least recently used idle one. If none is idle, `get()` or `load()` throws a `WorkerLoaderLimitError` that names the limit. At 80% of the limit, `orange dev` logs a warning. |
+| Running dynamic Workers, across all Worker Loader bindings | 4096, agentOS's own default. Set `ORANGE_WORKER_LOADER_MAX_WORKERS` to change it. | A new dynamic Worker stops the least recently used idle one. If none is idle, `get()` or `load()` throws a retryable `WorkerLoaderLimitError` with `code: "max_workers"`. At 80% of the limit, `orange dev` logs a warning. |
 | Idle time before a dynamic Worker stops | 30 seconds. Set `ORANGE_WORKER_LOADER_IDLE_TIMEOUT_MS` to change it, from 1 to 2147483647, or `idleTimeoutMs` on one Worker's code object. | The dynamic Worker stops and frees its VM. The next call loads it again. A value out of range stops `orange dev` at startup with a `RangeError` that names the setting. |
 | Prewarmed VMs | 2 for each network mode by default, from 0 to 16 with `ORANGE_WORKER_LOADER_POOL_SIZE` | A load that finds the pool empty boots its own VM. |
 | `vmLimits.heapMb` | 4096 by default. Set `ORANGE_WORKER_LOADER_MAX_VM_HEAP_MB` to change it, from 1 to 65536. | The load throws a `WorkerLoaderLimitError` that names the setting. |
 | `vmLimits.cpuTimeMs` | 1800000 (30 minutes) by default. Set `ORANGE_WORKER_LOADER_MAX_VM_CPU_TIME_MS` to change it, from 1 to 2147483647. | The load throws a `WorkerLoaderLimitError` that names the setting. |
 | Bytes that one WebSocket holds for a side that has not taken them, in each direction. One message counts in full. | 4194304 (4 MiB) by default. Set `ORANGE_WORKER_LOADER_MAX_WEBSOCKET_BUFFER_BYTES` to change it, from 1 to 8388608 (8 MiB). | The socket closes with code 1011 and the reason `ORANGE_WORKER_LOADER_MAX_WEBSOCKET_BUFFER_BYTES exceeded`. Orange logs a `WorkerLoaderLimitError` that names the setting. |
 
-Each running dynamic Worker uses about 54 MiB. Prewarmed VMs that no Worker
-has claimed do not count toward `ORANGE_WORKER_LOADER_MAX_WORKERS`, and the
-limit never stops them.
+Host memory, not this limit, is the practical cap. Size the host for about
+380 MiB for the runtime plus about 19 MiB for each busy dynamic Worker. That
+is the measured cost of a minimal Worker. A Worker that allocates uses more.
+In a test with a 4 GiB memory limit, `orange serve` held 192 busy minimal
+Workers. Lower the limit to fit your host.
+
+At the memory cap, the kernel stops the agentOS sidecar, which holds every
+dynamic Worker of the process. Every running dynamic Worker then fails its
+calls with an error (500 if uncaught), and the next dynamic Worker starts a new
+sidecar. In the test, `orange serve` answered again about 1 second later when
+its supervisor kept it running (systemd `OOMPolicy=continue`). With systemd's
+default, `OOMPolicy=stop`, systemd stopped the whole server.
+
+Prewarmed VMs that no Worker has claimed do not count toward
+`ORANGE_WORKER_LOADER_MAX_WORKERS`, and the limit never stops them.
+
+When agentOS is at its own limits, a new VM waits in agentOS's request queue,
+in order: up to 256 waiting VM creates, each for up to 30 seconds. A full
+queue, a create that waits too long, or agentOS's limit of live VMs or
+processes refuses the dynamic Worker with a retryable `WorkerLoaderLimitError`.
+Its `code` is the agentOS error code, such as
+`ERR_AGENTOS_REQUEST_QUEUE_TIMEOUT`.
+
+A retryable `WorkerLoaderLimitError` means "no capacity now", not a bug. It
+has `retryable: true` and a `code`. If the parent Worker does not catch it,
+Orange answers the request, or the WebSocket upgrade, with `503 Service
+Unavailable` and `Retry-After: 1`. Orange never stops a dynamic Worker that
+has a call in flight to make room.
 
 #### Isolation
 
@@ -250,7 +275,7 @@ export default httpServerHandler({ port: 8080 });
 - An open WebSocket keeps the dynamic Worker running, with or without traffic.
   The idle timeout starts when its last WebSocket closes. A dynamic Worker with
   an open WebSocket also keeps its slot, so at the limit of running dynamic
-  Workers a new one fails with `WorkerLoaderLimitError`.
+  Workers a new one fails with a retryable `WorkerLoaderLimitError`.
 - If the dynamic Worker's process exits, every WebSocket to it closes with
   code 1006, as after a lost connection.
 - The WebSocket API has no backpressure. Each side counts the bytes that the
@@ -379,7 +404,8 @@ env.LOADER.get("next-dev", () => ({
 | `connect()` on an entrypoint | `NotSupportedError`: `OpenOrange does not support connect() on a dynamic Worker entrypoint. Use fetch() or RPC methods instead.` |
 | `connect()` through a Fetcher `globalOutbound` | `OpenOrange does not support connect() through a dynamic Worker's globalOutbound fetcher. Use fetch() instead.` |
 | A VM that cannot boot | `OpenOrange cannot boot the agentOS VM for a dynamic Worker: <message>. Dynamic Workers never run on the host.` |
-| A new dynamic Worker when the limit is reached and none is idle | `WorkerLoaderLimitError`: `OpenOrange cannot start another dynamic Worker: <n> are running, none is idle, and the limit is <limit>. Raise ORANGE_WORKER_LOADER_MAX_WORKERS or let calls finish first.` |
+| A new dynamic Worker when the limit is reached and none is idle | `WorkerLoaderLimitError` with `code: "max_workers"` and `retryable: true`: `OpenOrange cannot start another dynamic Worker: <n> are running, none is idle, and the limit is <limit>. Raise ORANGE_WORKER_LOADER_MAX_WORKERS or let calls finish first.` Uncaught: 503 with `Retry-After: 1`. |
+| A new dynamic Worker that agentOS refuses for one of its limits | `WorkerLoaderLimitError` with `retryable: true` and `code` set to `ERR_AGENTOS_REQUEST_QUEUE_LIMIT`, `ERR_AGENTOS_REQUEST_QUEUE_TIMEOUT`, `ERR_AGENTOS_VM_EXECUTOR_LIMIT`, or `ERR_AGENTOS_COORDINATOR_LIMIT`: `OpenOrange cannot boot the agentOS VM for a dynamic Worker now: <agentOS message>. Retry later.` (or `start the process for a dynamic Worker now: ...` when agentOS refuses the process, or `start the process for dynamic Worker <name> now: ...` when it reports the refusal as the process's exit). Uncaught: 503 with `Retry-After: 1`. |
 | A WebSocket above the buffer limit | Close code 1011 with the reason `ORANGE_WORKER_LOADER_MAX_WEBSOCKET_BUFFER_BYTES exceeded`, and in the log `WorkerLoaderLimitError`: `A dynamic Worker WebSocket held more than <limit> bytes that its peer had not taken, so OpenOrange closed it. Set ORANGE_WORKER_LOADER_MAX_WEBSOCKET_BUFFER_BYTES to raise the limit.` |
 | `vmLimits` above the runtime cap | `WorkerLoaderLimitError`: `Dynamic Worker vmLimits.heapMb is <n>, above the runtime cap of <cap>. Set ORANGE_WORKER_LOADER_MAX_VM_HEAP_MB to raise the cap.` (`cpuTimeMs` names `ORANGE_WORKER_LOADER_MAX_VM_CPU_TIME_MS`) |
 
@@ -417,7 +443,11 @@ the current clock. A
 second `orange dev` with a limit of 2 and a 1.5-second idle timeout checks that
 idle Workers stop and load again, that calls longer than the timeout finish,
 that busy Workers fail a new load with `WorkerLoaderLimitError`, and that more
-`load()` calls than the limit succeed.
+`load()` calls than the limit succeed. Another `orange dev` with default
+settings keeps 64 Workers busy at once. One with a limit of 2 checks that 8
+concurrent requests for busy Workers get 2 answers of 200 and 6 of 503 with
+`Retry-After: 1`, a WebSocket upgrade included. One whose agentOS sidecar allows
+1 live process checks that agentOS's own limit answers 503 the same way.
 
 `packages/cloudflare-conformance/synthetic/worker-loader-lifetime-test.wd-test`
 runs on workerd first, then on Orange. It checks `env` and `globalOutbound`
