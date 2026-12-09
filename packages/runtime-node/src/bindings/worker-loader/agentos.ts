@@ -464,6 +464,9 @@ export class AgentOsWorkerLoaderBackend implements WorkerLoaderBackend {
 					...workerMounts,
 				],
 				permissions: { network: mode === "network" ? "allow" : "deny" },
+				// The child runs `node` only. agentOS's default software (coreutils,
+				// sed, grep, and others) would add 8 package mounts to every VM.
+				defaultSoftware: false,
 				// agentOS boots each child from a V8 snapshot of the runtime that the
 				// entry imports, built once per sidecar, instead of importing it in
 				// every process.

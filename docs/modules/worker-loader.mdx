@@ -184,8 +184,11 @@ limit never stops them.
 - An idle dynamic Worker stops after the idle timeout, or sooner when the
   limit of running dynamic Workers needs its slot. Its process exits and its
   VM is disposed.
-- A `load()` or unnamed `get()` Worker also stops when it is idle and the
-  garbage collector has collected its stub and every entrypoint.
+- A `load()` or unnamed `get()` Worker also stops when it is idle and no
+  stub or entrypoint holds it. As on workerd, a stub or entrypoint stops
+  holding it when the event that made it ends, after its response is sent and
+  its `ctx.waitUntil()` tasks settle, or when the garbage collector collects
+  it. One made outside an event holds it until it is collected.
 - After a dynamic Worker stops, `get()` with its name calls `getCode` again,
   as Cloudflare can. A stub or entrypoint that you still hold loads the
   Worker again on its next call, with fresh module state.

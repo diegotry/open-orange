@@ -11,7 +11,7 @@ import type { Readable } from "node:stream";
 import { Request, type RequestInfo, type RequestInit } from "../../globals/http.js";
 import { URL } from "../../globals/url.js";
 import { createStub, type CallOutcome, type Capability } from "../../rpc/loopback.js";
-import { runOutsideExecutionContext } from "../../context.js";
+import { currentExecutionContext, onExecutionContextRelease, runOutsideExecutionContext } from "../../context.js";
 import { bundlePaths, linkModules, type DynamicModule, type DynamicModuleType } from "./modules.js";
 import {
 	decodeLoaderReply,
@@ -495,6 +495,7 @@ class DynamicWorker {
 	#baseExports = 0;
 	#evicted = false;
 	#exited = false;
+	#idleCheck = false;
 	#idleTimer: NodeJS.Timeout | undefined;
 	#inFlight = 0;
 	#lastUsed = 0;
@@ -589,6 +590,7 @@ class DynamicWorker {
 			if (this.#terminated) child.kill();
 			const frames = readFrames(child.stdout, (line) => process.stdout.write(`${line}\n`));
 			frames.on("message", (message: unknown) => {
+				this.#checkIdle();
 				if (typeof message !== "object" || message === null) return;
 				const stdout: unknown = Reflect.get(message, "openOrangeWorkerLoaderStdout");
 				if (typeof stdout === "string") process.stdout.write(stdout);
@@ -600,6 +602,7 @@ class DynamicWorker {
 				}
 			});
 			const transport = new FramedRpcTransport(frames, (message) => {
+				this.#checkIdle();
 				child.write(`${JSON.stringify(message)}\n`);
 			});
 			const session = openLoaderSession(transport);
@@ -621,6 +624,7 @@ class DynamicWorker {
 			this.#session = session;
 			this.#lastUsed = performance.now();
 			this.#armIdleTimer(this.#idleTimeoutMs);
+			this.#checkIdle();
 			return session;
 		} catch (error: unknown) {
 			this.#sent.reject(error);
@@ -640,6 +644,18 @@ class DynamicWorker {
 		} finally {
 			host?.loaded();
 		}
+	}
+
+	// A message in either direction can end the last call or stream, which leaves the Worker
+	// idle. Only a Worker that no stub holds any more needs to know at once, so the check runs
+	// only then, at most once per turn of the event loop.
+	#checkIdle(): void {
+		if (this.#idleCheck || !this.#orphaned) return;
+		this.#idleCheck = true;
+		setImmediate(() => {
+			this.#idleCheck = false;
+			if (this.#orphaned && this.idle) this.evict();
+		});
 	}
 
 	// Like workerd, an isolate that abortIsolate() ended fails its calls with an internal error,
@@ -685,6 +701,11 @@ class DynamicWorker {
 	release(): void {
 		this.#orphaned = true;
 		if (this.idle) this.evict();
+	}
+
+	// A stub references this unnamed Worker again.
+	retain(): void {
+		this.#orphaned = false;
 	}
 
 	evict(): void {
@@ -877,8 +898,12 @@ export class WorkerStub {
 }
 
 // Like workerd, an unnamed Worker lives while a stub or entrypoint references it. Workerd
-// refcounts it; Orange counts the stubs that the garbage collector has not collected.
+// refcounts it; Orange counts the stubs that are still held.
 // https://github.com/cloudflare/workerd/blob/80c80a712532b012cbeaef4d08ff6ab15407e960/src/workerd/server/server.c%2B%2B#L4840-L4877
+// Workerd adds each stub to the IoContext of the event that made it, so the stub drops when that
+// event ends. Orange drops it then too, or when the garbage collector collects it, whichever is
+// first. A stub made outside an event drops only when collected.
+// https://github.com/cloudflare/workerd/blob/9eeb52b0c7f86c7020508db45072ad6e8dd7320d/src/workerd/api/worker-loader.c%2B%2B#L98
 class UnnamedWorkerHandle implements WorkerHandle {
 	readonly #create: () => DynamicWorker;
 	#current: DynamicWorker | undefined;
@@ -889,16 +914,36 @@ class UnnamedWorkerHandle implements WorkerHandle {
 	}
 
 	acquire = (): DynamicWorker => {
-		if (this.#current === undefined || this.#current.evicted) this.#current = this.#create();
+		if (this.#current === undefined || this.#current.evicted) {
+			this.#current = this.#create();
+			// A stub kept past the event that made it no longer holds the Worker, so the Worker it
+			// loads again is held only by the event that called it.
+			const context = currentExecutionContext();
+			if (this.#holders === 0 && context !== undefined) onExecutionContextRelease(context, this.#holder());
+		}
 		return this.#current;
 	};
 
 	hold(stub: object): void {
-		this.#holders += 1;
+		const drop = this.#holder();
+		const forget = onExecutionContextRelease(currentExecutionContext(), drop);
 		collected.register(stub, () => {
+			forget();
+			drop();
+		});
+	}
+
+	// Counts one holder, and returns the function that drops it once.
+	#holder(): () => void {
+		this.#holders += 1;
+		if (this.#holders === 1) this.#current?.retain();
+		let held = true;
+		return () => {
+			if (!held) return;
+			held = false;
 			this.#holders -= 1;
 			if (this.#holders === 0) this.#current?.release();
-		});
+		};
 	}
 }
 

@@ -2,7 +2,12 @@ import { abortIsolate, DurableObject, WorkerEntrypoint } from "cloudflare:worker
 
 globalThis.parentMarker = "parent-only";
 
-export class EngineUser extends DurableObject {}
+export class EngineUser extends DurableObject {
+	// Loads a Worker that logs `id` every 20 ms, calls it once, and keeps no stub.
+	async logTicker(id) {
+		return this.env.LOADER.load(logTickerCode(id)).getEntrypoint().start(null);
+	}
+}
 
 const filesystemCode = {
 	compatibilityDate: "2026-09-03",
@@ -110,6 +115,52 @@ export class Greeter extends WorkerEntrypoint {
 		return `${this.ctx.props.greeting}, ${name}!`;
 	}
 }
+
+// A Worker that logs `id` every 20 ms for as long as its process runs.
+const logTickerCode = (id) => ({
+	compatibilityDate: "2026-09-03",
+	mainModule: "main.js",
+	modules: {
+		"main.js": `export default { start() { setInterval(() => console.log(${JSON.stringify(id)}), 20); return "started"; } };`,
+	},
+});
+
+// A Worker with a counter and a call that sleeps.
+const busyCounterCode = {
+	compatibilityDate: "2026-09-03",
+	mainModule: "main.js",
+	modules: {
+		"main.js": `
+			import { WorkerEntrypoint } from "cloudflare:workers";
+			let count = 0;
+			export default class extends WorkerEntrypoint {
+				increment() { return ++count; }
+				async sleep(ms) { await new Promise((r) => setTimeout(r, ms)); }
+			}
+		`,
+	},
+};
+let keptBusy;
+
+// Counts the calls that ticking dynamic Workers make to this Worker.
+let ticks = 0;
+let keptTicker;
+export class Ticker extends WorkerEntrypoint {
+	tick() {
+		ticks += 1;
+	}
+}
+
+// A Worker that calls TICKER once in `start()`, then every 20 ms from a timer for as long as its
+// process runs.
+const tickerCode = (ticker) => ({
+	compatibilityDate: "2026-09-03",
+	mainModule: "main.js",
+	modules: {
+		"main.js": `export default { async start(_, env) { await env.TICKER.tick(); setInterval(() => void env.TICKER.tick().catch(() => {}), 20); return "started"; } };`,
+	},
+	env: { TICKER: ticker },
+});
 
 export class Outbound extends WorkerEntrypoint {
 	fetch(request) {
@@ -272,6 +323,44 @@ function wasmWithData(data) {
 }
 
 const routes = {
+	// Loads a ticking Worker and calls it once. The stub stays referenced after this request, but
+	// as on workerd it belongs to this request, so it stops holding the Worker when the request ends.
+	async "tick-start"(env, ctx) {
+		keptTicker = env.LOADER.load(tickerCode(ctx.exports.Ticker({ props: {} })));
+		return keptTicker.getEntrypoint().start(null);
+	},
+	// A Durable Object loads a logging Worker and keeps no stub.
+	async "do-log-ticker"(env, _ctx, request) {
+		return env.ENGINE_USER.getByName("log-ticker").logTicker(new URL(request.url).searchParams.get("id"));
+	},
+	async collect() {
+		for (let i = 0; i < 5; i++) {
+			globalThis.gc();
+			await new Promise((r) => setTimeout(r, 50));
+		}
+		return true;
+	},
+	// Keeps a stub whose call outlives this request.
+	async "kept-busy"(env) {
+		keptBusy = env.LOADER.load(busyCounterCode);
+		void keptBusy.getEntrypoint().sleep(1500).catch(() => {});
+		return "started";
+	},
+	// Calls the kept stub through an entrypoint that this request holds, before and after the call
+	// from /kept-busy ends.
+	async "kept-busy-again"() {
+		const entrypoint = keptBusy.getEntrypoint();
+		const first = await entrypoint.increment();
+		await new Promise((r) => setTimeout(r, 2500));
+		return [first, await entrypoint.increment()];
+	},
+	// Calls the stub that /tick-start kept, after the request that made it ended.
+	async "tick-again"() {
+		return keptTicker.getEntrypoint().start(null);
+	},
+	async ticks() {
+		return ticks;
+	},
 	// A loaded Worker keeps the stubs its code gave it, its globalOutbound and those in env, for as
 	// long as it stays loaded, so a later request that reuses it reaches them too.
 	async "kept-stubs"(env, ctx) {

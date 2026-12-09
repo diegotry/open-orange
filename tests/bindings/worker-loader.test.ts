@@ -7,7 +7,7 @@ import test from "node:test";
 
 import { build, type Plugin } from "esbuild";
 
-import { copyProject, isRecord, repositoryRoot, startOrangeDev, withOrangeDev } from "../harness/orange-dev.js";
+import { copyProject, isRecord, repositoryRoot, startOrangeDev, waitFor, withOrangeDev } from "../harness/orange-dev.js";
 
 const fixtureRoot = join(repositoryRoot, "tests", "fixtures", "worker-loader");
 
@@ -444,6 +444,52 @@ test("loads bursts of dynamic Workers larger than the VM pool, each in a fresh V
 			assert.equal(randoms.size, 2 * results.length);
 		}
 	}, { environment });
+});
+
+test("stops a load() Worker once the request that loaded it ends, even with its stub still referenced, so its timers stop calling the parent", async () => {
+	await withOrangeDev("worker-loader", async (dev) => {
+		assert.equal(await dev.json("/tick-start"), "started");
+		const count = async (): Promise<number> => Number(await dev.json("/ticks"));
+		assert.ok((await count()) >= 1);
+		// The Worker ticks every 20 ms while its process runs. Stopped, the count holds still for
+		// 500 ms. The idle timeout is 30 s, so only the end of the request can stop it this soon.
+		const stopped = async (): Promise<boolean> => {
+			const before = await count();
+			await new Promise((resolveWait) => setTimeout(resolveWait, 500));
+			return (await count()) === before;
+		};
+		await waitFor("the ticking Worker to stop", stopped, 10_000);
+		// The kept stub loads the Worker again, and the request that called it holds it, not the stub.
+		assert.equal(await dev.json("/tick-again"), "started");
+		await waitFor("the reloaded ticking Worker to stop", stopped, 10_000);
+	});
+});
+
+test("stops a load() Worker that a Durable Object made once its stub is collected", async () => {
+	await withOrangeDev("worker-loader", async (dev) => {
+		const id = `do-log-ticker-${Date.now()}`;
+		assert.equal(await dev.json(`/do-log-ticker?id=${id}`), "started");
+		const lines = (): number => dev.output().split(id).length - 1;
+		await waitFor("the Worker to log", () => lines() > 0, 5_000);
+		// A Durable Object call runs outside any event, so only the collected stub can stop the
+		// Worker before the 30 s idle timeout.
+		const stopped = async (): Promise<boolean> => {
+			await dev.json("/collect");
+			const before = lines();
+			await new Promise((resolveWait) => setTimeout(resolveWait, 500));
+			return lines() === before;
+		};
+		await waitFor("the Durable Object's Worker to stop", stopped, 10_000);
+	}, { environment: { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --expose-gc` } });
+});
+
+test("keeps a kept stub's Worker running while a later request holds it", async () => {
+	await withOrangeDev("worker-loader", async (dev) => {
+		assert.equal(await dev.json("/kept-busy"), "started");
+		// The call from /kept-busy ends while /kept-busy-again holds the Worker, so both of its calls
+		// reach one Worker.
+		assert.deepEqual(await dev.json("/kept-busy-again"), [1, 2]);
+	});
 });
 
 test("gives each dynamic Worker the current clock, not one frozen into the runtime snapshot", async () => {
