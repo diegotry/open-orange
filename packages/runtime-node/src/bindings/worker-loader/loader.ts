@@ -74,8 +74,8 @@ export interface WorkerMount {
 	hostPath?: string;
 }
 
-// Larger limits for the dynamic Worker's VM than the agentOS defaults. An omitted member keeps the
-// agentOS default.
+// Limits for the dynamic Worker's VM. An omitted `heapMb` keeps the agentOS default; an omitted
+// `cpuTimeMs` means no lifetime CPU cap.
 export interface WorkerVmLimits {
 	// The V8 heap of the Worker's process.
 	heapMb?: number;

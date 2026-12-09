@@ -113,7 +113,7 @@ Hello from a dynamic Worker
 | A `node:http` server through `cloudflare:node` | Supported | An Express app serves requests. |
 | `upgrade` on a `node:http` server | Orange extension | A WebSocket request reaches the server's `upgrade` listener with a socket, so the `ws` package and dev servers such as `next dev` accept it. See [WebSockets](#websockets). |
 | `mounts` | Orange extension | Mounts a project directory read-only, or an empty writable directory, into the VM. See [Mounts](#mounts). |
-| `vmLimits` | Orange extension | Gives the dynamic Worker's VM more V8 heap or CPU time than the agentOS default, up to a runtime cap. See [VM limits](#vm-limits). |
+| `vmLimits` | Orange extension | Gives the dynamic Worker's VM more V8 heap than the agentOS default, or caps its CPU time, up to a runtime cap. See [VM limits](#vm-limits). |
 | `idleTimeoutMs` | Orange extension | Sets this Worker's idle time before it stops, from 1 to 2147483647 ms, in place of `ORANGE_WORKER_LOADER_IDLE_TIMEOUT_MS`. An idle Worker still gives up its slot when a new Worker needs one. A value out of range fails the load with a `TypeError`. |
 | Python modules and compiled `WebAssembly.Module` values | Not supported | Throw a `TypeError`. |
 | `getDurableObjectClass()` | Not supported | Throws a `NotSupportedError`. |
@@ -339,9 +339,8 @@ env.LOADER.get("next", () => ({
 #### VM limits
 
 `vmLimits` is an Orange extension to the code object. It gives one dynamic
-Worker's VM more than the agentOS defaults (a 128 MiB V8 heap and 30 seconds
-of CPU time for the Worker's process), for work such as a bundler or a dev
-server:
+Worker's VM a larger V8 heap than the agentOS default of 128 MiB, for work such
+as a bundler or a dev server, or caps the CPU time of the Worker's process:
 
 ```js
 env.LOADER.get("next-dev", () => ({
@@ -352,9 +351,13 @@ env.LOADER.get("next-dev", () => ({
 }));
 ```
 
-- `heapMb` is the V8 heap of the Worker's process. `cpuTimeMs` is the CPU time
-  of that process over its whole life, not per request. An omitted member keeps
+- `heapMb` is the V8 heap of the Worker's process. An omitted `heapMb` keeps
   the agentOS default.
+- `cpuTimeMs` is the CPU time of that process over its whole life, not per
+  request. When the process reaches it, the Worker stops and the call in
+  flight fails. Without `cpuTimeMs`, a dynamic Worker has no CPU-time cap, so a
+  named Worker can serve calls for as long as it runs. Orange has no per-request
+  CPU limit yet.
 - Each member is a positive integer, at most the runtime cap in
   [Limits](#limits). A member above the cap fails the load with a
   `WorkerLoaderLimitError`. Another value or member fails it with a `TypeError`.

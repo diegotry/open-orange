@@ -737,15 +737,28 @@ const routes = {
 							for (let i = 0; i < 300; i++) keep.push(new Array(131072).fill(i));
 							return keep.length;
 						},
+						// Busy for ms milliseconds of wall time, so about as much CPU time.
+						burn(ms) {
+							const end = Date.now() + ms;
+							let spins = 0;
+							while (Date.now() < end) spins++;
+							return spins > 0;
+						},
 					};
 				`,
 			},
 		});
 		const grow = (name, vmLimits) => settle(env.LOADER.get(name, code(vmLimits)).getEntrypoint().grow({}));
+		const burn = (name, vmLimits, ms) =>
+			settle(env.LOADER.get(name, code(vmLimits)).getEntrypoint().burn(ms));
 		return {
 			defaults: await grow("heap-default", undefined),
 			larger: await grow("heap-larger", { heapMb: 1024 }),
 			overCap: await grow("heap-over-cap", { heapMb: 1_000_000 }),
+			// More CPU time than the agentOS default cap of 30 s, which a dynamic Worker does not get. The
+			// burn counts wall time, so it runs 6 s past the cap for a host that deschedules the VM.
+			cpuUncapped: await burn("cpu-uncapped", undefined, 36_000),
+			cpuCapped: await burn("cpu-capped", { cpuTimeMs: 1_000 }, 3_000),
 		};
 	},
 	// Loads `n` dynamic Workers at once, alternating the VM network mode.

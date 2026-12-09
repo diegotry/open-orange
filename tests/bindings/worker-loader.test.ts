@@ -151,6 +151,11 @@ test("loads dynamic Workers with workerd Worker Loader semantics in agentOS VMs"
 			assert.ok(isRecord(vmLimits.defaults) && "error" in vmLimits.defaults, JSON.stringify(vmLimits.defaults));
 			assert.deepEqual(vmLimits.larger, { value: 300 });
 			assert.match(loadError(vmLimits.overCap), /vmLimits\.heapMb is 1000000, above the runtime cap of 4096\. Set ORANGE_WORKER_LOADER_MAX_VM_HEAP_MB/);
+			// A Worker has no lifetime CPU cap by default; vmLimits.cpuTimeMs sets one.
+			assert.deepEqual(vmLimits.cpuUncapped, { value: true });
+			assert.ok(isRecord(vmLimits.cpuCapped) && "error" in vmLimits.cpuCapped, JSON.stringify(vmLimits.cpuCapped));
+			// The parent sees the process exit; agentOS names the cause in the Worker's stderr.
+			assert.match(dev.output(), /Script execution exceeded the CPU-time budget/);
 
 			// A dynamic Worker sees only the env it was given, not the parent's
 			// globals, vars, or process.env.

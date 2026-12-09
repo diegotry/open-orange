@@ -491,9 +491,10 @@ export class AgentOsWorkerLoaderBackend implements WorkerLoaderBackend {
 				// entry imports, built once per sidecar, instead of importing it in
 				// every process.
 				snapshotEntrypoints: [childEntry],
-				...(vmLimits === undefined
-					? {}
-					: { limits: { jsRuntime: { cpuTimeLimitMs: vmLimits.cpuTimeMs, v8HeapLimitMb: vmLimits.heapMb } } }),
+				// agentOS caps a process's CPU time over its whole life (30 s by default), which kills a
+				// long-lived Worker that keeps serving calls. A Worker has no lifetime CPU cap unless
+				// `vmLimits.cpuTimeMs` sets one; 0 turns the agentOS cap off.
+				limits: { jsRuntime: { cpuTimeLimitMs: vmLimits?.cpuTimeMs ?? 0, v8HeapLimitMb: vmLimits?.heapMb } },
 			});
 			return { bundleDirectory, moduleRewrites, vm };
 		} catch (error: unknown) {
