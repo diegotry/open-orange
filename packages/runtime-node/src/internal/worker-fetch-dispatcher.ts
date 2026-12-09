@@ -6,6 +6,7 @@
 import type { Socket } from "node:net";
 import { Agent, buildConnector, type Dispatcher, EnvHttpProxyAgent, errors } from "undici";
 
+import { retryEngineConnects } from "./engine-retry.js";
 import { connectHappyEyeballs } from "./happy-eyeballs.js";
 import { proxyUrlsFromEnvironment } from "./proxy-variables.js";
 
@@ -66,21 +67,40 @@ function connectWorkerFetch(options: buildConnector.Options, callback: buildConn
 	);
 }
 
-const directDispatcher = new Agent({ connect: connectWorkerFetch });
+// The origins of the Rivet Engine, each with the signal that aborts when its clients are disposed.
+// RivetKit and Orange call the Engine API and the actor gateway with the global fetch(), which is
+// the Worker's. That traffic is Orange's own, so it connects directly whatever the proxy variables
+// say. A Worker's fetch() to the Engine does too.
+const rivetEngineOrigins = new Map<string, AbortSignal>();
 
-// The origins of the Rivet Engine. RivetKit and Orange call the Engine API and the actor gateway
-// with the global fetch(), which is the Worker's. That traffic is Orange's own, so it connects
-// directly whatever the proxy variables say. A Worker's fetch() to the Engine does too.
-const rivetEngineOrigins = new Set<string>();
+const neverDisposed = new AbortController().signal;
 
-export function connectDirectlyToRivetEngine(endpoint: string): void {
-	rivetEngineOrigins.add(new URL(endpoint).origin);
+/** A client passes `disposed`, which aborts when it is disposed and stops its calls' retries. */
+export function connectDirectlyToRivetEngine(endpoint: string, disposed?: AbortSignal): void {
+	const origin = new URL(endpoint).origin;
+	const earlier = rivetEngineOrigins.get(origin);
+	if (disposed === undefined) {
+		if (earlier === undefined) rivetEngineOrigins.set(origin, neverDisposed);
+		return;
+	}
+	// The runtime disposes all its clients together. A client made after an earlier one was
+	// disposed, as in tests, replaces it.
+	rivetEngineOrigins.set(
+		origin,
+		earlier === undefined || earlier === neverDisposed || earlier.aborted ? disposed : AbortSignal.any([earlier, disposed]),
+	);
+}
+
+function rivetEngineDisposed(origin: string | URL | undefined): AbortSignal | undefined {
+	if (origin === undefined || rivetEngineOrigins.size === 0) return undefined;
+	return rivetEngineOrigins.get(new URL(origin).origin);
 }
 
 function isRivetEngineOrigin(origin: string | URL | undefined): boolean {
-	if (origin === undefined || rivetEngineOrigins.size === 0) return false;
-	return rivetEngineOrigins.has(new URL(origin).origin);
+	return rivetEngineDisposed(origin) !== undefined;
 }
+
+const directDispatcher = new Agent({ connect: connectWorkerFetch }).compose(retryEngineConnects(rivetEngineDisposed));
 
 // EnvHttpProxyAgent sends each request through the proxy for its scheme, or direct for a host in
 // NO_PROXY. Without an https proxy, https uses the http proxy. Only the direct requests use

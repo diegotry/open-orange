@@ -70,6 +70,83 @@ test("orange serve keeps Durable Object state in the external Engine across a ru
 	}
 });
 
+const engineOutageFixture = join(repositoryRoot, "tests", "fixtures", "engine-outage");
+
+async function getJson(serve: RunningServe, port: number, path: string): Promise<unknown> {
+	const response = await fetch(`http://127.0.0.1:${port}${path}`);
+	assert.equal(response.status, 200, serve.output());
+	return await response.json();
+}
+
+async function stopChild(child: ChildProcess | undefined): Promise<void> {
+	if (child === undefined || child.exitCode !== null || child.signalCode !== null) return;
+	const exit = exited(child);
+	child.kill("SIGTERM");
+	await withDeadline(exit, "orange serve stop", 15_000).catch(() => child.kill("SIGKILL"));
+}
+
+// Cloudflare retries a call that never reached its Durable Object, so a short outage does not
+// fail requests. A call that the Engine refused never ran, so it runs once, and a fetch() with a
+// stream body sends the whole body. The fixture's stub retries for up to 60 s, so the test does
+// not depend on how fast the Engine restarts. A call whose retries run out fails with
+// `retryable`, and so does a later call to the same object that is still retrying, which the
+// object would hold behind the failed one forever.
+// https://developers.cloudflare.com/durable-objects/best-practices/automatic-retries/
+test("Durable Object calls made while the Rivet Engine restarts succeed once the Engine is back, and run once", { timeout: 180_000 }, async () => {
+	const engine = await startStandaloneEngine();
+	const project = await copyProject(engineOutageFixture);
+	let child: ChildProcess | undefined;
+	try {
+		const port = await freePort();
+		const serve = await startServe(project.directory, engine.endpoint, port);
+		child = serve.child;
+		const url = (path: string): string => `http://127.0.0.1:${port}${path}`;
+		assert.deepEqual(await getJson(serve, port, "/visit/alice"), { visits: 1 });
+		assert.deepEqual(await getJson(serve, port, "/visit/bob"), { visits: 1 });
+
+		await engine.kill();
+		const during = fetch(url("/visit/alice"));
+		const echo = fetch(url("/echo/alice"), { body: "hello", method: "POST" });
+		const givesUp = fetch(url("/give-up/bob"));
+		// The calls must fail at least once before the Engine is back.
+		await delay(1_000);
+		await engine.restart();
+		const gaveUp = await withDeadline(givesUp, "the calls that give up", 90_000);
+		assert.deepEqual(await gaveUp.json(), [{ retryable: true }, { retryable: true }], serve.output());
+		const response = await withDeadline(during, "the call made while the Engine was down", 90_000);
+		assert.equal(response.status, 200, `${await response.clone().text()}\n${serve.output()}`);
+		assert.deepEqual(await response.json(), { visits: 2 });
+		const echoed = await withDeadline(echo, "the fetch() made while the Engine was down", 90_000);
+		assert.equal(await echoed.text(), "echo 1: hello", serve.output());
+		assert.deepEqual(await getJson(serve, port, "/visit/alice"), { visits: 3 });
+		assert.deepEqual(await getJson(serve, port, "/visit/bob"), { visits: 2 });
+	} finally {
+		await stopChild(child);
+		await project.dispose();
+		await engine.stop();
+	}
+});
+
+// A 503 from the object's own fetch() reached the object, so Orange never resends it.
+test("a Durable Object whose fetch() answers 503 runs that fetch() once, and the caller gets the 503", { timeout: 180_000 }, async () => {
+	const engine = await startStandaloneEngine();
+	const project = await copyProject(engineOutageFixture);
+	let child: ChildProcess | undefined;
+	try {
+		const port = await freePort();
+		const serve = await startServe(project.directory, engine.endpoint, port);
+		child = serve.child;
+		const response = await fetch(`http://127.0.0.1:${port}/unavailable/bob`);
+		assert.equal(response.status, 503, serve.output());
+		assert.equal(await response.text(), "busy after 1 fetches");
+		assert.deepEqual(await getJson(serve, port, "/fetches/bob"), { fetches: 1 });
+	} finally {
+		await stopChild(child);
+		await project.dispose();
+		await engine.stop();
+	}
+});
+
 test("orange serve pings an idle WebSocket, and the pings neither reach its object nor keep it awake", { timeout: 180_000 }, async () => {
 	const engine = await startStandaloneEngine();
 	const project = await copyProject(join(repositoryRoot, "tests", "fixtures", "accepted-websockets"));

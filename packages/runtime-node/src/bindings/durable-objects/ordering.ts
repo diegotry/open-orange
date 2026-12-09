@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 
 import { waitForOutputGate } from "../../internal/output-gate.js";
+import {
+	type EngineCallChannel,
+	type EngineRetryOptions,
+	markRetryableEngineError,
+	runEngineCall,
+} from "../../internal/engine-retry.js";
 import { isRecord } from "../unknown-values.js";
 import {
 	markDurableObjectResetRpcError,
@@ -31,8 +37,10 @@ interface ActiveStubOperation {
 // Calls from one process to one Durable Object, in the order they are made. Every stub of the
 // object shares it, as workerd delivers calls from one process in order whichever stub made them.
 // https://github.com/cloudflare/workerd/blob/fb814ad10ea778820b5e24b82f21edfb8c0f6556/src/workerd/api/actor.c%2B%2B#L85
-class DurableObjectCallChannel {
+class DurableObjectCallChannel implements EngineCallChannel {
 	readonly key = randomUUID();
+	// The object waits for this call before any later one, so later calls are not resent.
+	failedSequence = Number.POSITIVE_INFINITY;
 	readonly #inFlight = new Set<number>();
 	#nextSequence = 0;
 
@@ -57,6 +65,7 @@ const sharedChannels = new Map<string, DurableObjectCallChannel>();
 export class DurableObjectStubLifecycle {
 	readonly #active = new Set<ActiveStubOperation>();
 	readonly #objectKey: string | undefined;
+	readonly #retry: EngineRetryOptions | undefined;
 	readonly #privateChannel: DurableObjectCallChannel | undefined;
 	#poisoned = false;
 	#poisonReason: unknown;
@@ -65,8 +74,9 @@ export class DurableObjectStubLifecycle {
 	 * Stubs with the same `objectKey` share one call order. Without one, the stub orders its own
 	 * calls only.
 	 */
-	constructor(objectKey?: string) {
+	constructor(objectKey?: string, retry?: EngineRetryOptions) {
 		this.#objectKey = objectKey;
+		this.#retry = retry;
 		this.#privateChannel = objectKey === undefined ? new DurableObjectCallChannel() : undefined;
 	}
 
@@ -135,10 +145,12 @@ export class DurableObjectStubLifecycle {
 		const outputLock = waitForOutputGate();
 		let result: Promise<Result>;
 		try {
-			result =
-				outputLock === undefined
-					? operation(prepared, abortController.signal)
-					: outputLock.then(() => operation(prepared, abortController.signal));
+			// The call's Engine requests retry while the Engine cannot be reached (see engine-retry.ts).
+			const run = (): Promise<Result> =>
+				runEngineCall(this.#retry, abortController.signal, channel, order.sequence, () =>
+					operation(prepared, abortController.signal),
+				);
+			result = outputLock === undefined ? run() : outputLock.then(run);
 		} catch (error) {
 			result = Promise.reject(error);
 		}
@@ -146,7 +158,10 @@ export class DurableObjectStubLifecycle {
 			() => channel.settle(order.sequence),
 			(error: unknown) => {
 				channel.settle(order.sequence);
-				if (!rpcErrorKeepsStub(error)) this.#retire(channel);
+				if (!rpcErrorKeepsStub(error)) {
+					channel.failedSequence = Math.min(channel.failedSequence, order.sequence);
+					this.#retire(channel);
+				}
 			},
 		);
 		return {
@@ -157,6 +172,7 @@ export class DurableObjectStubLifecycle {
 					return value;
 				},
 				(error) => {
+					markRetryableEngineError(error);
 					// The object's own error leaves the stub usable, as in workerd.
 					if (!rpcErrorKeepsStub(error)) this.#poison(error);
 					this.#active.delete(active);

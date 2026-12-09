@@ -131,10 +131,10 @@ $ curl localhost:8787/bob
 
 | Feature | Status | Notes |
 | --- | --- | --- |
-| `idFromName()`, `newUniqueId()`, `idFromString()`, `get()`, `getByName()`, `jurisdiction()` | Supported | Location hints and jurisdictions are checked, but they do not change where an object runs. `get()` accepts `retry`, and Orange does not retry a call through the stub. |
+| `idFromName()`, `newUniqueId()`, `idFromString()`, `get()`, `getByName()`, `jurisdiction()` | Supported | Location hints and jurisdictions are checked, but they do not change where an object runs. `get()` accepts `retry`. See [Automatic retries](#automatic-retries). |
 | Method RPC on a stub | Supported | Streams, `RpcTarget`, callbacks, and pipelined calls work. A class that does not extend `DurableObject` gets `fetch()` and alarms, but no RPC. |
 | `stub.fetch()` | Supported | Request and response bodies stream. |
-| `retryable()` from `cloudflare:durable-objects` | Supported | It checks that each argument is a function. Orange does not retry a call, so the mark changes nothing. |
+| `retryable()` from `cloudflare:durable-objects` | Supported | It checks that each argument is a function. Orange retries only a call that never reached the Rivet Engine, so the mark changes nothing. |
 | `stub.connect()` | Not supported | Throws. Service binding `connect()` works. |
 | `ctx.storage.sql` | Supported | A cursor reads all its rows before it returns. |
 | `ctx.storage.kv` and the async storage API | Supported | |
@@ -151,6 +151,34 @@ $ curl localhost:8787/bob
 | `ctx.facets` | Partial | `get()`, `abort()`, `delete()`, and `clone()`: the part that the agents SDK uses. See [Facets](#facets). |
 | `ctx.container` | Partial | Runs only Cloudflare Sandbox images. See [Sandbox](./sandbox). |
 | `ctx.props`, `ctx.restore`, `ctx.configureReadReplication`, `ctx.primaryStub`, `ctx.version` | Not supported | Reading one throws a `NotSupportedError`. |
+
+#### Automatic retries
+
+As on Cloudflare, a call through a stub retries when it fails before it reaches the object: here,
+when the Rivet Engine cannot be reached, such as during an Engine restart. Orange retries up to 4
+times with a growing random delay, and starts no retry later than 10 seconds after the call. Pass
+`retry` to `get()` or `getByName()` to change this for every call through the stub:
+
+```ts
+const stub = env.GREETER.getByName("alice", { retry: { maxRetries: 1, timeoutMs: 2000 } });
+```
+
+`maxRetries` is an integer from 0 to 10, and `timeoutMs` an integer from 500 to 60000. A value that
+is not a number throws a `TypeError`, and one out of range throws a `RangeError`. Retries stop when
+the call's signal aborts.
+
+Orange resends a request only when its connection to the Engine never opened, so the Engine
+never received it. When the connection broke after the request was sent, the call may have run, so
+Orange does not resend it. That error, and the first error when retries run out, has `retryable`
+set to `true`. An HTTP response, such as a 503 from the object's own `fetch()`, reaches the caller
+as is. An object runs the calls from one process in order, so when a call to it fails, the later
+calls to it that are still retrying stop and fail too.
+
+Cloudflare does not retry a `fetch()` with a `ReadableStream` body, an RPC call with a stream,
+stub, function or `RpcTarget` argument, a pipelined call, or a call through a stub received over
+RPC, and it cancels a retry still running at `timeoutMs`. Orange retries every request that the
+Engine never received, and lets a running retry finish. A WebSocket that a stub's `fetch()` opens
+is not retried.
 
 #### Limits
 

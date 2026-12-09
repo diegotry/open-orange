@@ -16,7 +16,8 @@ import {
 	prepareDurableObjectFetch,
 } from "./fetch.js";
 import { DurableObjectStubLifecycle } from "./ordering.js";
-import { isRecord } from "../unknown-values.js";
+import { isObject, isRecord } from "../unknown-values.js";
+import { type EngineRetryOptions, validateEngineRetryOptions } from "../../internal/engine-retry.js";
 
 export type DurableObjectLocationHint =
 	| "wnam"
@@ -33,14 +34,11 @@ export type DurableObjectLocationHint =
 
 export type DurableObjectRoutingMode = "primary-only";
 
-export interface DurableObjectRetryOptions {
-	maxRetries?: number;
-	timeoutMs?: number;
-}
+export type DurableObjectRetryOptions = EngineRetryOptions;
 
 export interface DurableObjectNamespaceGetDurableObjectOptions {
 	locationHint?: DurableObjectLocationHint;
-	// Accepted and ignored: a call through the stub is never retried.
+	// Limits the retries of a call that never reached the Engine.
 	retry?: DurableObjectRetryOptions;
 	routingMode?: DurableObjectRoutingMode;
 }
@@ -191,6 +189,7 @@ export interface DurableObjectStubDescriptor {
 	readonly jurisdiction?: string;
 	readonly locationHint?: DurableObjectLocationHint;
 	readonly routingMode?: DurableObjectRoutingMode;
+	readonly retry?: DurableObjectRetryOptions;
 }
 
 export interface CreateDurableObjectNamespaceOptions {
@@ -305,6 +304,15 @@ function normalizeGetOptions(
 	if (!isRecord(options)) {
 		throw new TypeError("Durable Object get options must be an object");
 	}
+	// workerd checks `retry` first, and reads null as no options.
+	// https://github.com/cloudflare/workerd/blob/d7fcb3b07fe1546eca665bb1cae04f2c65a49b2e/src/workerd/api/actor.c%2B%2B#L279-L286
+	const retryOptions: unknown = options.retry ?? undefined;
+	if (retryOptions !== undefined && !isObject(retryOptions)) {
+		throw new TypeError(
+			"Incorrect type for the 'retry' field on 'GetDurableObjectOptions': the provided value is not of type 'RetryOptions'.",
+		);
+	}
+	const retry = retryOptions === undefined ? undefined : validateEngineRetryOptions(retryOptions);
 	const locationHint = options.locationHint;
 	if (locationHint !== undefined && !isLocationHint(locationHint)) {
 		throw new TypeError(`Unsupported Durable Object location hint: ${locationHint}`);
@@ -316,6 +324,7 @@ function normalizeGetOptions(
 	return {
 		...(locationHint === undefined ? {} : { locationHint }),
 		...(routingMode === undefined ? {} : { routingMode }),
+		...(retry === undefined ? {} : { retry }),
 	};
 }
 
@@ -437,6 +446,7 @@ function createLazyStub(
 				descriptor.jurisdiction ?? "",
 				descriptor.id.toString(),
 			].join("\0"),
+			descriptor.retry,
 		),
 		resolveActor,
 	});

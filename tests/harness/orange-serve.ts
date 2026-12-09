@@ -33,6 +33,10 @@ export interface StandaloneEngine {
 	guardPort: number;
 	/** The Engine's output so far, and its exit code once it has exited. */
 	report(): string;
+	/** Kills the Engine with SIGKILL, as a crash does. Its storage stays. */
+	kill(): Promise<void>;
+	/** Starts a killed Engine again on the same ports and storage, and waits until it is ready. */
+	restart(): Promise<void>;
 	stop(): Promise<void>;
 }
 
@@ -82,7 +86,7 @@ async function startEngineOnce(
 			},
 		}),
 	);
-	const child = spawn(getEnginePath(), ["--config", configPath], {
+	const spawnEngine = (): ChildProcess => spawn(getEnginePath(), ["--config", configPath], {
 		cwd: directory,
 		env: {
 			...process.env,
@@ -105,7 +109,8 @@ async function startEngineOnce(
 		},
 		stdio: ["ignore", "pipe", "pipe"],
 	});
-	const output = collectOutput(child);
+	let child = spawnEngine();
+	let output = collectOutput(child);
 	const report = (): string =>
 		child.exitCode === null && child.signalCode === null
 			? output()
@@ -118,26 +123,39 @@ async function startEngineOnce(
 	};
 	// The Engine answers before its storage partition is placed, so readiness is an API
 	// call that reads storage. Nothing signals it, so the test polls.
-	const deadline = Date.now() + 60_000;
-	for (;;) {
-		if (child.exitCode !== null || child.signalCode !== null) {
-			const failure = report();
-			await stop();
-			return { report: failure };
+	const ready = async (): Promise<boolean> => {
+		const deadline = Date.now() + 60_000;
+		for (;;) {
+			if (child.exitCode !== null || child.signalCode !== null) return false;
+			const response = await fetch(`http://127.0.0.1:${guardPort}/actors/names?namespace=default`, {
+				headers: { authorization: `Bearer ${token}` },
+			}).catch(() => undefined);
+			if (response?.status === 200) return true;
+			if (Date.now() > deadline) {
+				const failure = report();
+				await stop();
+				assert.fail(`rivet-engine never became ready:\n${failure}`);
+			}
+			await new Promise((resolveDelay) => setTimeout(resolveDelay, 250));
 		}
-		const response = await fetch(`http://127.0.0.1:${guardPort}/actors/names?namespace=default`, {
-			headers: { authorization: `Bearer ${token}` },
-		}).catch(() => undefined);
-		if (response?.status === 200) break;
-		if (Date.now() > deadline) {
-			const failure = report();
-			await stop();
-			assert.fail(`rivet-engine never became ready:\n${failure}`);
-		}
-		await new Promise((resolveDelay) => setTimeout(resolveDelay, 250));
+	};
+	if (!(await ready())) {
+		const failure = report();
+		await stop();
+		return { report: failure };
 	}
+	const kill = async (): Promise<void> => {
+		const exit = exited(child);
+		child.kill("SIGKILL");
+		await exit;
+	};
+	const restart = async (): Promise<void> => {
+		child = spawnEngine();
+		output = collectOutput(child);
+		if (!(await ready())) assert.fail(`rivet-engine did not restart:\n${report()}`);
+	};
 	return {
-		engine: { endpoint: `http://default:${token}@127.0.0.1:${guardPort}`, guardPort, report, stop },
+		engine: { endpoint: `http://default:${token}@127.0.0.1:${guardPort}`, guardPort, kill, report, restart, stop },
 	};
 }
 

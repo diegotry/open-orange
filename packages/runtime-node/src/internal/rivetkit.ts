@@ -1087,7 +1087,7 @@ export function createRivetActorClient(
 	const gatewayCallSignal = createDisposableCallSignals(disposed.signal);
 	// A bad token lifetime fails at startup, not at the first call.
 	actorTokenDurationSeconds();
-	connectDirectlyToRivetEngine(options.endpoint);
+	connectDirectlyToRivetEngine(options.endpoint, disposed.signal);
 	useTokenWebSocketsForActors();
 	const { createClient } = loadRivetKitSpecifier<RivetKitClientModule>("rivetkit/client");
 	// The control client holds the node's Rivet token. It resolves keys to actor IDs, creates and
