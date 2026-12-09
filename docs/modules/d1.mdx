@@ -305,6 +305,7 @@ These add to the differences under [Compatibility](#compatibility).
   failed migration that rolls back, and reads the result through `orange dev`.
   It also applies a trigger with a `CASE` expression, and checks that
   `orange d1 execute` returns every result set of a multi-statement query.
+  Another test checks that the Worker's cron keeps running after an `orange d1` command.
 - `src/commands/d1-sql.test.ts` checks that `orange d1` splits SQL into
   statements where SQLite does: `CASE ... END`, trigger bodies, quotes, and
   comments.

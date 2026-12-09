@@ -278,7 +278,8 @@ export interface RuntimeStartMessage {
 	bindingConfigurations: RuntimeBindingConfiguration[];
 	builtAt: string;
 	bundlePath: string;
-	// `triggers.crons` expressions in Cloudflare syntax.
+	// `triggers.crons` expressions in Cloudflare syntax. Absent means this runtime does not own the
+	// Worker's crons, as in `orange d1`, so it leaves their jobs alone. `[]` deletes the jobs.
 	crons?: string[];
 	deploymentIdentity: string;
 	// The `request_signal_passthrough` compatibility flag.

@@ -28,6 +28,7 @@ export interface SpawnRuntimeOptions {
 	bindingConfigurations: RuntimeBindingConfiguration[];
 	builtAt: Date;
 	bundlePath: string;
+	// Absent leaves the Worker's cron jobs alone. `[]` deletes them. See RuntimeStartMessage.crons.
 	crons?: string[];
 	deploymentIdentity: string;
 	durableObjectManifest?: RuntimeDurableObjectManifest;

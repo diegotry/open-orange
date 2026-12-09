@@ -16,7 +16,7 @@ import { minioBucketSettings, minioSkip, s3Client, startMinio } from "../harness
 import { mailpitSkip, startMailpit } from "../harness/mailpit.js";
 import { startRivetCloudDouble } from "../harness/rivet-cloud-double.js";
 import { signForwardedHost } from "../../src/serve/front.js";
-import { collectMessages, copyProject, openWebSocket, repositoryRoot, startOrangeDev, withDeadline, type ClientWebSocket } from "../harness/orange-dev.js";
+import { collectMessages, copyProject, openWebSocket, repositoryRoot, startOrangeDev, waitFor, withDeadline, type ClientWebSocket } from "../harness/orange-dev.js";
 import { freePort } from "../harness/free-port.js";
 import {
 	adminToken,
@@ -940,6 +940,69 @@ async function writeDeployedOnlyConfig(projectDirectory: string): Promise<void> 
 		}),
 	);
 }
+
+// rivet-dev/open-orange#92: a deploy step runs `orange d1 --remote` beside the running nodes, and
+// its runtime used to delete the Worker's cron jobs on the Engine.
+test("orange d1 execute --remote leaves the deployed Worker's cron running", { timeout: 300_000 }, async () => {
+	const engine = await startStandaloneEngine();
+	const directory = await mkdtemp(join(tmpdir(), "open-orange-serve-d1-cron-"));
+	const home = await mkdtemp(join(tmpdir(), "open-orange-home-"));
+	let serve: RunningServe | undefined;
+	try {
+		await writeFile(
+			join(directory, "wrangler.jsonc"),
+			JSON.stringify({
+				compatibility_date: "2026-09-03",
+				d1_databases: [{ binding: "DB", database_id: "ticks", database_name: "ticks" }],
+				main: "index.js",
+				name: "d1-cron",
+				triggers: { crons: ["* * * * *"] },
+			}),
+		);
+		await writeFile(
+			join(directory, "index.js"),
+			`const table = (env) => env.DB.prepare("CREATE TABLE IF NOT EXISTS ticks (time INTEGER NOT NULL)").run();
+export default {
+	async scheduled(event, env) {
+		await table(env);
+		await env.DB.prepare("INSERT INTO ticks (time) VALUES (?)").bind(event.scheduledTime).run();
+	},
+	async fetch(request, env) {
+		await table(env);
+		const row = await env.DB.prepare("SELECT MAX(time) AS last FROM ticks").first();
+		return Response.json(row.last);
+	},
+};
+`,
+		);
+		const port = await freePort();
+		serve = await startServe(directory, engine.endpoint, port);
+		const lastTick = async (): Promise<unknown> => await (await fetch(`http://127.0.0.1:${port}/`)).json();
+		// A tick proves the job exists on the Engine before the command runs.
+		await waitFor("a first cron tick", async () => typeof (await lastTick()) === "number", 90_000);
+		const query = await runCli(
+			["d1", "execute", "DB", "--remote", "--command", "SELECT COUNT(*) FROM ticks"],
+			{ CI: "1", HOME: home, NO_COLOR: "1", RIVET_ENDPOINT: engine.endpoint },
+			directory,
+		);
+		assert.equal(query.code, 0, query.output);
+		// The first tick that starts after the command ended.
+		const nextTick = (Math.floor(Date.now() / 60_000) + 1) * 60_000;
+		await waitFor(
+			"a cron tick after the D1 command",
+			async () => {
+				const last = await lastTick();
+				return typeof last === "number" && last >= nextTick;
+			},
+			nextTick - Date.now() + 30_000,
+		);
+	} finally {
+		await stopServe(serve);
+		await rm(directory, { force: true, recursive: true });
+		await rm(home, { force: true, recursive: true });
+		await engine.stop();
+	}
+});
 
 test("under orange serve, an R2 binding with a preview bucket stores objects in the S3 store set for bucket_name", { skip: minioSkip }, async () => {
 	const engine = await startStandaloneEngine();

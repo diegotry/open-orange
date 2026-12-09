@@ -938,7 +938,10 @@ export async function startRuntime(
 		message.rivetStoragePath,
 		["open-orange-cron-jobs", ...cronKeyScope.map(encodeURIComponent)].join("-"),
 	);
-	const staleCronJobs = crons.length === 0 && (externalEngine || existsSync(cronJobsMarker));
+	// Commands such as `orange d1` start a runtime without owning the Worker's cron configuration.
+	// Only an explicit configuration can tell this runtime to clear previously registered jobs.
+	const staleCronJobs =
+		message.crons !== undefined && crons.length === 0 && (externalEngine || existsSync(cronJobsMarker));
 	let cronNextRuns: CronJob[] = [];
 	// Errors from scheduled() and its waitUntil() promises appear in the dev output.
 	const runScheduled: RunScheduled = async (event) => {

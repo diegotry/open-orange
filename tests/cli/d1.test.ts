@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { isRecord, startOrangeDev, stopProjectEngines } from "../harness/orange-dev.js";
+import { isRecord, startOrangeDev, stopProjectEngines, waitFor } from "../harness/orange-dev.js";
 
 // Drives `orange d1` commands and `orange dev` as real processes against one
 // project, so the database the commands write is the one the Worker reads.
@@ -54,7 +54,7 @@ async function queryIn(projectRoot: string, sql: string): Promise<unknown[]> {
 	return parsed.map((entry: unknown) => (isRecord(entry) ? entry.results : undefined));
 }
 
-async function createProject(prefix: string): Promise<string> {
+async function createProject(prefix: string, crons?: string[]): Promise<string> {
 	const projectRoot = await mkdtemp(join(tmpdir(), prefix));
 	await mkdir(join(projectRoot, "db", "migrations"), { recursive: true });
 	await writeFile(
@@ -72,6 +72,7 @@ async function createProject(prefix: string): Promise<string> {
 			],
 			main: "./worker.js",
 			name: "d1-e2e",
+			...(crons === undefined ? {} : { triggers: { crons } }),
 		}),
 	);
 	await writeFile(join(projectRoot, "worker.js"), worker);
@@ -188,5 +189,54 @@ END;
 			),
 			[[], [], [{ val: "good" }, { val: "bad" }], [{ "CASE 1 WHEN 1 THEN 'a' END": "a", b: 2 }], [{ second_stmt: 99 }]],
 		);
+	});
+});
+
+// rivet-dev/open-orange#92: a D1 command shares the Worker's storage, and its
+// runtime used to delete the Worker's cron jobs.
+describe("orange d1 next to a Worker with crons", () => {
+	let projectRoot = "";
+
+	before(async () => {
+		projectRoot = await createProject("open-orange-d1-cron-", ["* * * * *"]);
+		await writeFile(
+			join(projectRoot, "worker.js"),
+			`export default {
+	async scheduled(event, env) {
+		await env.DB.prepare("INSERT INTO ticks (time) VALUES (?)").bind(event.scheduledTime).run();
+	},
+	async fetch(request, env) {
+		const row = await env.DB.prepare("SELECT MAX(time) AS last FROM ticks").first();
+		return Response.json(row.last);
+	},
+};
+`,
+		);
+	});
+
+	after(async () => {
+		await stopProjectEngines(projectRoot);
+		await rm(projectRoot, { force: true, recursive: true });
+	});
+
+	it("keeps the Worker's cron running after a D1 command", { timeout: 150_000 }, async () => {
+		await queryIn(projectRoot, "CREATE TABLE ticks (time INTEGER NOT NULL)");
+		const dev = await startOrangeDev(projectRoot, "wrangler.json");
+		try {
+			await waitFor("the cron's next run in the output", () => /"\* \* \* \* \*" next /.test(dev.output()), 10_000);
+			await queryIn(projectRoot, "SELECT COUNT(*) FROM ticks");
+			// The first tick that starts after the command ended.
+			const nextTick = (Math.floor(Date.now() / 60_000) + 1) * 60_000;
+			await waitFor(
+				"a cron tick after the D1 command",
+				async () => {
+					const last = await dev.json("/");
+					return typeof last === "number" && last >= nextTick;
+				},
+				nextTick - Date.now() + 30_000,
+			);
+		} finally {
+			await dev.close();
+		}
 	});
 });
