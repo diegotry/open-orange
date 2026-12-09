@@ -5,6 +5,7 @@ import { installStreamWebCodecAliases } from "./codec-stream-globals.js";
 import { globalImplementations } from "./implementations.js";
 import { installGlobalScopeEvents } from "./global-scope.js";
 import { installReadAtLeast } from "./identity-transform-stream.js";
+import { intrinsics } from "./intrinsics.js";
 import { installPerformanceEntryJson } from "./native.js";
 import { installFileInspect, nodeWebGlobals } from "./node-web.js";
 import { installStructuredClonePlacement } from "./structured-clone.js";
@@ -73,6 +74,8 @@ function installConsoleLabelConversion(): void {
 }
 
 export function installCloudflareGlobals(target: object = globalThis): void {
+	// Before any Worker code can replace the globals that intrinsics() reads.
+	intrinsics();
 	for (const entry of globalManifest) {
 		// The agentOS VM locks a few globals. TextDecoder, TextEncoder, and
 		// Buffer can only be assigned, and its WebSocket cannot be replaced.

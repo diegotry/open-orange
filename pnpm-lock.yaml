@@ -18,8 +18,8 @@ importers:
         specifier: 0.59.0
         version: 0.59.0
       '@rivet-dev/agentos':
-        specifier: 0.5.0-rc.5
-        version: 0.5.0-rc.5(@cloudflare/workers-types@5.20261129.1)(better-sqlite3@12.11.1)(ws@8.21.0)
+        specifier: 0.5.0-rc.6
+        version: 0.5.0-rc.6(@cloudflare/workers-types@5.20261129.1)(better-sqlite3@12.11.1)(ws@8.21.0)
       '@rivet-dev/durable-object-migrator':
         specifier: 1.0.3
         version: 1.0.3
@@ -212,8 +212,8 @@ importers:
         specifier: 3.1153.0
         version: 3.1153.0
       '@rivet-dev/agentos':
-        specifier: 0.5.0-rc.5
-        version: 0.5.0-rc.5(@cloudflare/workers-types@5.20261129.1)(better-sqlite3@12.11.1)(ws@8.21.0)
+        specifier: 0.5.0-rc.6
+        version: 0.5.0-rc.6(@cloudflare/workers-types@5.20261129.1)(better-sqlite3@12.11.1)(ws@8.21.0)
       '@rivet-dev/durable-object-migrator':
         specifier: 1.0.3
         version: 1.0.3
@@ -1835,42 +1835,42 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
-  '@rivet-dev/agentos-sidecar-darwin-arm64@0.5.0-rc.5':
-    resolution: {integrity: sha512-93Lgnjdxqgmxqt9gaqqz0jvp0fldSQXT0Zu5A9hLGm+nlBWYA5t+HhRhPOnuXI7k8BV1yJojGZP3W38k602mTQ==}
+  '@rivet-dev/agentos-sidecar-darwin-arm64@0.5.0-rc.6':
+    resolution: {integrity: sha512-9wINjNg5HbWk8j4LBZ1o3+eYsLts3VzgVzLPu3394VZ9ZPeS869yzf+H8/443ZWtGsqQtDcynwKWHpJjXqOtsA==}
     engines: {node: '>=20'}
     cpu: [arm64]
     os: [darwin]
     hasBin: true
 
-  '@rivet-dev/agentos-sidecar-darwin-x64@0.5.0-rc.5':
-    resolution: {integrity: sha512-NWx2rbOHVFGM+/OjHeArySNEy9OC1XHeJVmNoYzC0XqsqO8+ol/sZp5Q3EC0ahCGIX5/hy8+CM73+QpJdxD/2A==}
+  '@rivet-dev/agentos-sidecar-darwin-x64@0.5.0-rc.6':
+    resolution: {integrity: sha512-dV6dbT7i8wLoEIrcx/W2UqOgOaw6nEizKwocv1+I+QXifKUBWVrrGmePc4djVTZDP3sGBaUP9YW7EPNFPF8R4w==}
     engines: {node: '>=20'}
     cpu: [x64]
     os: [darwin]
     hasBin: true
 
-  '@rivet-dev/agentos-sidecar-linux-arm64-gnu@0.5.0-rc.5':
-    resolution: {integrity: sha512-Su8HaXSiDDQs6Ssm1xvwCMFPiojNr9zB4+IRIVBmuYPNaZi36ua9WTz/OdVuMEoCp9Nd7LAiufv4Iqx21UESGA==}
+  '@rivet-dev/agentos-sidecar-linux-arm64-gnu@0.5.0-rc.6':
+    resolution: {integrity: sha512-ji0lp3MvwFG+LxPPWQADymEj/JIwoA54NygNuQPGz4Cjnku1TquiSOPlT3g6kxRcd3jIj+RSmNkB3wI0um/9kw==}
     engines: {node: '>=20'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
     hasBin: true
 
-  '@rivet-dev/agentos-sidecar-linux-x64-gnu@0.5.0-rc.5':
-    resolution: {integrity: sha512-7p2GgYe7RAUdTOOvNXefiG3Z3NoGVCqJ7LkbueL9cxP/vm+/Wc9/Xr540x/Szx0wlREaw8YsO1GHRG+B5/+gqw==}
+  '@rivet-dev/agentos-sidecar-linux-x64-gnu@0.5.0-rc.6':
+    resolution: {integrity: sha512-95oqQ2CuUtp/eTg67xIYbbPShrp/FItl6DUrhlcqfIclEeApdNiI5m161REsX6FJ36UNjfGZoyNPTU6RcBigEg==}
     engines: {node: '>=20'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
     hasBin: true
 
-  '@rivet-dev/agentos-sidecar@0.5.0-rc.5':
-    resolution: {integrity: sha512-8YUnVBqyWd8RyJuQqyzcvkm8gjy2gdw5+7p6m3b9Rbtm9HgCz/CJ1youYTxKuPRGKMruUs8D4BND83NO3jzpyw==}
+  '@rivet-dev/agentos-sidecar@0.5.0-rc.6':
+    resolution: {integrity: sha512-lUnc1eSpS9pRX5JNe0x+sZVxM5fHSGaVKt1tYttKuO3v+7PfydSRpnpsCGF1ivKpcFbtbTCwe4pOtcOmdXL0Nw==}
     engines: {node: '>=20'}
 
-  '@rivet-dev/agentos@0.5.0-rc.5':
-    resolution: {integrity: sha512-rsBiMl39I+TK4D8p5I1Ok1dVMwLutzUwUaWyT389mMzBTgvcVPQnkoVZL7DLv7dQhF01W9hsjm+15HGUAhLqgA==}
+  '@rivet-dev/agentos@0.5.0-rc.6':
+    resolution: {integrity: sha512-Mm03b44GmC0BPXmjVnKiPcXOe45SACXI4fKdq69OTeqQ0FAO7H4EK3WuSOxzoXHXigdkYcgwqLOiOPFdMG5tOQ==}
 
   '@rivet-dev/durable-object-migrator@1.0.3':
     resolution: {integrity: sha512-mM+i1pSYDYqRecE+lhwpK+hi/ZUewiBFOPHGdzrtOu5Y62OxoHf804dTaxH7tQz4fzjfbnh1GluL8CXs3+2OFw==}
@@ -5784,28 +5784,28 @@ snapshots:
       - react-native-b4a
       - supports-color
 
-  '@rivet-dev/agentos-sidecar-darwin-arm64@0.5.0-rc.5':
+  '@rivet-dev/agentos-sidecar-darwin-arm64@0.5.0-rc.6':
     optional: true
 
-  '@rivet-dev/agentos-sidecar-darwin-x64@0.5.0-rc.5':
+  '@rivet-dev/agentos-sidecar-darwin-x64@0.5.0-rc.6':
     optional: true
 
-  '@rivet-dev/agentos-sidecar-linux-arm64-gnu@0.5.0-rc.5':
+  '@rivet-dev/agentos-sidecar-linux-arm64-gnu@0.5.0-rc.6':
     optional: true
 
-  '@rivet-dev/agentos-sidecar-linux-x64-gnu@0.5.0-rc.5':
+  '@rivet-dev/agentos-sidecar-linux-x64-gnu@0.5.0-rc.6':
     optional: true
 
-  '@rivet-dev/agentos-sidecar@0.5.0-rc.5':
+  '@rivet-dev/agentos-sidecar@0.5.0-rc.6':
     optionalDependencies:
-      '@rivet-dev/agentos-sidecar-darwin-arm64': 0.5.0-rc.5
-      '@rivet-dev/agentos-sidecar-darwin-x64': 0.5.0-rc.5
-      '@rivet-dev/agentos-sidecar-linux-arm64-gnu': 0.5.0-rc.5
-      '@rivet-dev/agentos-sidecar-linux-x64-gnu': 0.5.0-rc.5
+      '@rivet-dev/agentos-sidecar-darwin-arm64': 0.5.0-rc.6
+      '@rivet-dev/agentos-sidecar-darwin-x64': 0.5.0-rc.6
+      '@rivet-dev/agentos-sidecar-linux-arm64-gnu': 0.5.0-rc.6
+      '@rivet-dev/agentos-sidecar-linux-x64-gnu': 0.5.0-rc.6
 
-  '@rivet-dev/agentos@0.5.0-rc.5(@cloudflare/workers-types@5.20261129.1)(better-sqlite3@12.11.1)(ws@8.21.0)':
+  '@rivet-dev/agentos@0.5.0-rc.6(@cloudflare/workers-types@5.20261129.1)(better-sqlite3@12.11.1)(ws@8.21.0)':
     dependencies:
-      '@rivet-dev/agentos-sidecar': 0.5.0-rc.5
+      '@rivet-dev/agentos-sidecar': 0.5.0-rc.6
       '@rivetkit/bare-ts': 0.6.2
       '@xterm/headless': 6.0.0
       croner: 10.0.1

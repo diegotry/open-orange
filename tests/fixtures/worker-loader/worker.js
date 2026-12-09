@@ -22,8 +22,11 @@ const filesystemCode = {
 };
 
 // Reports what a dynamic Worker can see of any other dynamic Worker: a file,
-// a global, process.env, and the VM's Worker roots. Then it leaves its own,
-// and tries to change Orange's runtime, which every VM reads from the host.
+// a global, state on a class of Orange's runtime, process.env, the env of
+// cloudflare:workers, and the VM's Worker roots. Then it leaves its own, and
+// tries to change Orange's runtime, which every VM reads from the host. Each
+// VM's child boots from one agentOS snapshot of that runtime, so it also
+// reports random values that no other Worker may share.
 const poolProbeCode = (id, globalOutbound) => ({
 	compatibilityDate: "2026-09-03",
 	mainModule: "main.js",
@@ -32,9 +35,13 @@ const poolProbeCode = (id, globalOutbound) => ({
 	modules: {
 		"main.js": `
 			import { createRequire } from "node:module";
+			import { env as workersEnv } from "cloudflare:workers";
 			const fs = createRequire(import.meta.url)("fs");
 			const seenGlobal = globalThis.poolProbe ?? null;
 			globalThis.poolProbe = ${JSON.stringify(id)};
+			// Response is a class of Orange's runtime, not of Node.js.
+			const seenRuntime = Response.prototype.poolProbe ?? null;
+			Response.prototype.poolProbe = ${JSON.stringify(id)};
 			export default {
 				probe() {
 					let file;
@@ -47,14 +54,25 @@ const poolProbeCode = (id, globalOutbound) => ({
 						file,
 						global: seenGlobal,
 						id: ${JSON.stringify(id)},
+						random: [Math.random(), crypto.randomUUID()],
 						runtime,
+						runtimeState: seenRuntime,
 						workerRoots: fs.readdirSync("/open-orange/workers").length,
+						workersEnv: Object.keys(workersEnv).filter((key) => key.startsWith("POOL_SECRET_")),
 					};
 				},
 			};
 		`,
 	},
 });
+
+const clockCode = {
+	compatibilityDate: "2026-09-03",
+	mainModule: "main.js",
+	modules: {
+		"main.js": `export default { read() { return { now: Date.now(), timeOrigin: performance.timeOrigin }; } };`,
+	},
+};
 
 const loopbackCode = (globalOutbound) => ({
 	compatibilityDate: "2026-09-03",
@@ -584,6 +602,18 @@ const routes = {
 			}),
 		);
 	},
+	// Two Workers loaded 1 s apart each read the clock, so a clock frozen into the
+	// agentOS snapshot of Orange's runtime would show.
+	async clock(env) {
+		const read = async () => {
+			const before = Date.now();
+			const seen = await env.LOADER.load(clockCode).getEntrypoint().read(null);
+			return { ...seen, after: Date.now(), before };
+		};
+		const first = await read();
+		await new Promise((resolve) => setTimeout(resolve, 1_000));
+		return [first, await read()];
+	},
 	async loopback(env, _ctx, request) {
 		const url = new URL(request.url);
 		const ports = [Number(url.port), Number(url.searchParams.get("engine"))];
@@ -718,6 +748,34 @@ const routes = {
 		const sameTickCalls = await Promise.all(calls.map(settle));
 		return { full, heldCounts, loads, named, sameTick, sameTickCalls, sequential, slept };
 	},
+	// Calls made while the Worker still loads, one of them with a body larger than one
+	// stdin write to its process, each get their own result.
+	async pipelined(env) {
+		const worker = env.LOADER.load({
+			compatibilityDate: "2026-09-03",
+			mainModule: "main.js",
+			modules: {
+				"main.js": `
+					export default {
+						async fetch(request) {
+							const body = await request.text();
+							return new Response(new URL(request.url).pathname + ":" + body.length + ":" + body.slice(-3));
+						},
+						double(n) { return n * 2; },
+					};
+				`,
+			},
+		});
+		const large = "x".repeat(3 * 1024 * 1024 - 3) + "end";
+		const send = (path, body) =>
+			worker.getEntrypoint().fetch(`http://x/${path}`, { body, method: "POST" }).then((response) => response.text());
+		return await Promise.all([
+			send("a", "one"),
+			send("large", large),
+			worker.getEntrypoint().double(21),
+			send("b", "two"),
+		]);
+	},
 	async syntax(env) {
 		const worker = env.LOADER.get("syntax", () => ({
 			compatibilityDate: "2026-09-03",
@@ -725,6 +783,15 @@ const routes = {
 			modules: { "main.js": "export default {\n  greet( {\n};" },
 		}));
 		return settle(worker.getEntrypoint().greet("x"));
+	},
+	// fetch() sent right behind load(), before the Worker has failed to start.
+	async "syntax-fetch"(env) {
+		const worker = env.LOADER.load({
+			compatibilityDate: "2026-09-03",
+			mainModule: "main.js",
+			modules: { "main.js": "export default {\n  fetch( {\n};" },
+		});
+		return settle(worker.getEntrypoint().fetch("http://x/").then((response) => response.text()));
 	},
 	async unsupported(env) {
 		const staticImport = env.LOADER.load({

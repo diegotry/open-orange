@@ -25,17 +25,22 @@ import type { WorkerChild, WorkerFile, WorkerHost, WorkerLoaderBackend, WorkerMo
 
 // Where the child and runtime modules live inside each VM.
 const runtimeRoot = "/open-orange/runtime";
+// The thin process entry that `buildWorkerLoaderVmBundle` writes. It imports
+// worker-loader-child.mjs, which holds the child and the whole runtime.
+const childEntry = posix.join(runtimeRoot, "worker-loader-child-main.mjs");
 const workersRoot = "/open-orange/workers";
 // The Worker's modules as written. A VM serves one Worker, so the path is the same in every VM.
 const bundleRoot = "/open-orange/bundle";
 const exitWaitMs = 5_000;
+// The most stdin bytes sent to a dynamic Worker process in one agentOS write.
+const maxStdinWriteBytes = 1024 * 1024;
 
 type NetworkMode = "deny" | "network";
 
 interface BootedVm {
 	// The host directory that the VM mounts read-only at `bundleRoot`.
 	bundleDirectory: string;
-	moduleRewrites: Record<string, string>;
+	moduleRewrites: Readonly<Record<string, string>>;
 	vm: AgentOs;
 }
 
@@ -69,15 +74,17 @@ function bootError(error: unknown): Error {
 
 
 // Writes `files` into the host directory behind a VM's bundle mount.
+// Each file has its own path, so the writes run at once after their directories exist.
 async function writeHostFiles(directory: string, files: readonly WorkerFile[]): Promise<void> {
-	for (const file of files) {
+	const hostPaths = files.map((file) => {
 		const hostPath = resolve(directory, file.path);
 		if (!hostPath.startsWith(`${directory}${sep}`)) {
 			throw new TypeError(`Dynamic Worker file ${file.path} is outside its directory.`);
 		}
-		await mkdir(dirname(hostPath), { recursive: true });
-		await writeFile(hostPath, file.content);
-	}
+		return hostPath;
+	});
+	await Promise.all([...new Set(hostPaths.map((hostPath) => dirname(hostPath)))].map((parent) => mkdir(parent, { recursive: true })));
+	await Promise.all(files.map((file, index) => writeFile(hostPaths[index] ?? "", file.content)));
 }
 
 // The VM's user must read the directory, so it is 0755, inside a 0700 parent
@@ -155,6 +162,9 @@ export class AgentOsWorkerLoaderBackend implements WorkerLoaderBackend {
 	// The one prewarm in flight. Prewarms run one at a time, since every VM
 	// shares one agentOS sidecar with the dynamic Workers that are running.
 	#warming: Promise<void> | undefined;
+	// The runtime bundle's path and module rewrites, read once for every VM. A failed read is not
+	// kept, so the next dynamic Worker reads it again.
+	#runtimeBundle: Promise<{ bundlePath: string; moduleRewrites: Record<string, string> }> | undefined;
 	#closed = false;
 
 	constructor(options: AgentOsWorkerLoaderBackendOptions) {
@@ -414,18 +424,31 @@ export class AgentOsWorkerLoaderBackend implements WorkerLoaderBackend {
 		return owned;
 	}
 
+	#readRuntimeBundle(): Promise<{ bundlePath: string; moduleRewrites: Record<string, string> }> {
+		this.#runtimeBundle ??= (async () => {
+			const bundlePath = resolve(this.#options.bundlePath());
+			const manifest: unknown = JSON.parse(await readFile(join(bundlePath, "manifest.json"), "utf8"));
+			if (!isRecord(manifest)) throw new Error("The agentOS runtime bundle manifest must be an object");
+			const moduleRewrites = Object.freeze(
+				Object.fromEntries(
+					Object.entries(manifest).map(([specifier, file]) => {
+						if (typeof file !== "string") {
+							throw new Error(`The agentOS runtime bundle manifest maps ${specifier} to a non-string file`);
+						}
+						return [specifier, posix.join(runtimeRoot, file)];
+					}),
+				),
+			);
+			return { bundlePath, moduleRewrites };
+		})().catch((error: unknown) => {
+			this.#runtimeBundle = undefined;
+			throw error;
+		});
+		return this.#runtimeBundle;
+	}
+
 	async #create(mode: NetworkMode, mounts: readonly WorkerMount[], vmLimits?: WorkerVmLimits): Promise<BootedVm> {
-		const bundlePath = resolve(this.#options.bundlePath());
-		const manifest: unknown = JSON.parse(await readFile(join(bundlePath, "manifest.json"), "utf8"));
-		if (!isRecord(manifest)) throw new Error("The agentOS runtime bundle manifest must be an object");
-		const moduleRewrites = Object.fromEntries(
-			Object.entries(manifest).map(([specifier, file]) => {
-				if (typeof file !== "string") {
-					throw new Error(`The agentOS runtime bundle manifest maps ${specifier} to a non-string file`);
-				}
-				return [specifier, posix.join(runtimeRoot, file)];
-			}),
-		);
+		const { bundlePath, moduleRewrites } = await this.#readRuntimeBundle();
 		const { AgentOs, hostDirMount } = await import("@rivet-dev/agentos");
 		const bundleDirectory = await createHostDirectory();
 		try {
@@ -441,6 +464,10 @@ export class AgentOsWorkerLoaderBackend implements WorkerLoaderBackend {
 					...workerMounts,
 				],
 				permissions: { network: mode === "network" ? "allow" : "deny" },
+				// agentOS boots each child from a V8 snapshot of the runtime that the
+				// entry imports, built once per sidecar, instead of importing it in
+				// every process.
+				snapshotEntrypoints: [childEntry],
 				...(vmLimits === undefined
 					? {}
 					: { limits: { jsRuntime: { cpuTimeLimitMs: vmLimits.cpuTimeMs, v8HeapLimitMb: vmLimits.heapMb } } }),
@@ -485,7 +512,7 @@ async function spawnVmChild(vm: AgentOs, root: string, options: VmChildOptions):
 	let exitReason: string | undefined;
 	let killing = false;
 	let forceExit: (reason: string) => void = () => undefined;
-	const descriptor = await vm.process.spawn("node", [posix.join(runtimeRoot, "worker-loader-child.mjs")], {
+	const descriptor = await vm.process.spawn("node", [childEntry], {
 		cwd: root,
 		env: { HOME: "/home/user", PATH: "/usr/local/bin:/usr/bin:/bin" },
 		onStderr: (chunk) => process.stderr.write(chunk),
@@ -521,8 +548,33 @@ async function spawnVmChild(vm: AgentOs, root: string, options: VmChildOptions):
 		stdout.end();
 		for (const listener of exitListeners.splice(0)) listener(exitReason ?? "unknown");
 	});
-	// The VM takes stdin writes in order only if each waits for the last.
-	let writes = Promise.resolve();
+	// The VM takes stdin writes in order only if each waits for the last. Frames written in one
+	// turn of the event loop, or while the last write is in flight, go in one write of at most
+	// `maxStdinWriteBytes`.
+	let unsent: string[] = [];
+	let writing = false;
+	const writeUnsent = async (): Promise<void> => {
+		while (unsent.length > 0 && exitReason === undefined) {
+			let bytes = 0;
+			let count = 0;
+			for (const frame of unsent) {
+				const frameBytes = Buffer.byteLength(frame);
+				if (count > 0 && bytes + frameBytes > maxStdinWriteBytes) break;
+				bytes += frameBytes;
+				count += 1;
+			}
+			try {
+				await vm.process.writeStdin(pid, unsent.splice(0, count).join(""));
+			} catch (error: unknown) {
+				// Writes fail once the process exits, and its exit fails its calls.
+				if (exitReason === undefined && !killing) {
+					options.report(`OpenOrange cannot write to dynamic Worker process ${pid}: ${errorMessage(error)}`);
+				}
+			}
+		}
+		unsent = [];
+		writing = false;
+	};
 	return {
 		exited: done,
 		kill(): void {
@@ -548,14 +600,10 @@ async function spawnVmChild(vm: AgentOs, root: string, options: VmChildOptions):
 		stdout,
 		write(text): void {
 			if (exitReason !== undefined) return;
-			writes = writes
-				.then(() => vm.process.writeStdin(pid, text))
-				.catch((error: unknown) => {
-					// Writes fail once the process exits, and its exit fails its calls.
-					if (exitReason === undefined && !killing) {
-						options.report(`OpenOrange cannot write to dynamic Worker process ${pid}: ${errorMessage(error)}`);
-					}
-				});
+			unsent.push(text);
+			if (writing) return;
+			writing = true;
+			setImmediate(() => void writeUnsent());
 		},
 	};
 }

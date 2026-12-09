@@ -187,8 +187,16 @@ test("loads dynamic Workers with workerd Worker Loader semantics in agentOS VMs"
 			// name or no name loads a fresh Worker and calls the code callback.
 			assert.deepEqual(await get("cache"), { counts: [1, 2, 3, 1, 1], loads: 3 });
 
+			// Calls made while a Worker loads reach it in order and each gets its own result, even
+			// beside a 3 MiB request body.
+			assert.deepEqual(await get("pipelined"), ["/a:3:one", `/large:${3 * 1024 * 1024}:end`, 42, "/b:3:two"]);
+
 			// A syntax error in a module rejects the call with V8's SyntaxError.
 			assert.deepEqual(await get("syntax"), {
+				error: { message: "Unexpected token ';'", name: "SyntaxError" },
+			});
+			// A fetch() sent right behind load() fails with the startup error, not a generic one.
+			assert.deepEqual(await get("syntax-fetch"), {
 				error: { message: "Unexpected token ';'", name: "SyntaxError" },
 			});
 
@@ -412,18 +420,53 @@ test("loads bursts of dynamic Workers larger than the VM pool, each in a fresh V
 			// the rest on demand. None sees another's files, globals, or env, each
 			// VM holds only its own Worker, and none can change Orange's runtime.
 			const results = await loadAtOnce(10);
+			const randoms = new Set<unknown>();
 			for (const result of results) {
 				assert.ok(isRecord(result) && isRecord(result.value), JSON.stringify(result));
-				const id = String(result.value.id);
-				assert.deepEqual(result.value, {
+				const { random, ...seen } = result.value;
+				const id = String(seen.id);
+				// Each child boots from the same agentOS snapshot of Orange's runtime, and still
+				// none sees another's runtime state or env.
+				assert.deepEqual(seen, {
 					env: [`POOL_SECRET_${id}`],
 					file: "ENOENT",
 					global: null,
 					id,
 					runtime: "EROFS",
+					runtimeState: null,
 					workerRoots: 1,
+					workersEnv: [`POOL_SECRET_${id}`],
 				});
+				assert.ok(Array.isArray(random) && random.length === 2, JSON.stringify(result));
+				for (const value of random) randoms.add(value);
 			}
+			// No two Workers draw the same Math.random() or crypto.randomUUID() value.
+			assert.equal(randoms.size, 2 * results.length);
 		}
 	}, { environment });
+});
+
+test("gives each dynamic Worker the current clock, not one frozen into the runtime snapshot", async () => {
+	const startedAt = Date.now();
+	await withOrangeDev("worker-loader", async (dev) => {
+		const reads = await dev.json("/clock");
+		assert.ok(Array.isArray(reads) && reads.length === 2, JSON.stringify(reads));
+		const [first, second] = reads;
+		assert.ok(isRecord(first) && isRecord(second), JSON.stringify(reads));
+		for (const read of reads) {
+			assert.ok(isRecord(read), JSON.stringify(read));
+			const { after, before, now, timeOrigin } = read;
+			assert.ok(typeof now === "number" && typeof timeOrigin === "number", JSON.stringify(read));
+			// The Worker's clock reads the time of its call, give or take a second of VM clock skew.
+			assert.ok(Number(before) - 1_000 <= now && now <= Number(after) + 1_000, JSON.stringify(read));
+			// performance.timeOrigin is when the Worker's process started, during this test.
+			assert.ok(startedAt <= timeOrigin && timeOrigin <= now, JSON.stringify(read));
+		}
+		// Each process has its own time origin. A prewarmed process may have started before or
+		// after the first Worker's, but never at the same instant, as a snapshot would freeze it.
+		assert.notEqual(second.timeOrigin, first.timeOrigin, JSON.stringify(reads));
+		// The first load starts agentOS's snapshot build, and a failed build prints this
+		// code. The Workers above would still answer, booted without the snapshot.
+		assert.doesNotMatch(dev.output(), /ERR_AGENTOS_MODULE_SNAPSHOT/);
+	});
 });

@@ -4031,7 +4031,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "23-40"
+					"lines": "24-41"
 				},
 				{
 					"kind": "test",
@@ -4089,7 +4089,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "12-14"
+					"lines": "13-15"
 				},
 				{
 					"kind": "test",
@@ -4115,7 +4115,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "12-21"
+					"lines": "13-22"
 				}
 			]
 		},
@@ -4136,7 +4136,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "12-21"
+					"lines": "13-22"
 				}
 			]
 		},
@@ -4263,7 +4263,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "12-21"
+					"lines": "13-22"
 				}
 			]
 		},
@@ -4284,7 +4284,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "12-21"
+					"lines": "13-22"
 				}
 			]
 		},
@@ -4305,7 +4305,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "12-21"
+					"lines": "13-22"
 				}
 			]
 		},
@@ -4395,8 +4395,8 @@
 			"evidence": [
 				{
 					"kind": "code",
-					"path": "packages/runtime-node/src/globals/webassembly.ts",
-					"lines": "143-150"
+					"path": "packages/runtime-node/src/globals/intrinsics.ts",
+					"lines": "43-48"
 				},
 				{
 					"kind": "test",
@@ -4427,7 +4427,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "23-40"
+					"lines": "24-41"
 				},
 				{
 					"kind": "test",
@@ -5609,7 +5609,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "17-20"
+					"lines": "18-21"
 				},
 				{
 					"kind": "test",
@@ -5630,7 +5630,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "17-20"
+					"lines": "18-21"
 				},
 				{
 					"kind": "test",
@@ -8802,7 +8802,7 @@
 				{
 					"kind": "code",
 					"path": "packages/runtime-node/src/globals/install.ts",
-					"lines": "45"
+					"lines": "46"
 				},
 				{
 					"kind": "test",

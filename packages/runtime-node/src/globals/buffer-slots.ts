@@ -7,6 +7,8 @@ import {
 	isSharedArrayBuffer as nodeIsSharedArrayBuffer,
 } from "node:util/types";
 
+import { intrinsics } from "./intrinsics.js";
+
 function getter(prototype: object, name: string): (this: unknown) => unknown {
 	const get = Object.getOwnPropertyDescriptor(prototype, name)?.get;
 	if (get === undefined) throw new Error(`The ${name} getter is missing`);
@@ -21,7 +23,6 @@ const dataViewByteLength = getter(DataView.prototype, "byteLength");
 const dataViewByteOffset = getter(DataView.prototype, "byteOffset");
 const dataViewBuffer = getter(DataView.prototype, "buffer");
 const arrayBufferByteLength = getter(ArrayBuffer.prototype, "byteLength");
-const sharedArrayBufferByteLength = getter(SharedArrayBuffer.prototype, "byteLength");
 
 function number(read: () => unknown): number {
 	try {
@@ -49,7 +50,7 @@ export function slotByteLength(value: ArrayBuffer | SharedArrayBuffer | ArrayBuf
 	if (value instanceof DataView) return number(() => Reflect.apply(dataViewByteLength, value, []));
 	if (ArrayBuffer.isView(value)) return number(() => Reflect.apply(typedArrayByteLength, value, []));
 	if (isSharedArrayBuffer(value)) {
-		return number(() => Reflect.apply(sharedArrayBufferByteLength, value, []));
+		return number(() => Reflect.apply(intrinsics().sharedArrayBufferByteLength, value, []));
 	}
 	return number(() => Reflect.apply(arrayBufferByteLength, value, []));
 }

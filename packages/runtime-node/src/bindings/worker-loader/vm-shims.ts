@@ -146,12 +146,20 @@ const vmPerformance: unknown = Reflect.get(globalThis, "performance");
 if (typeof vmPerformance === "object" && vmPerformance !== null) {
 	const target = vmPerformance;
 	if (typeof Reflect.get(target, "timeOrigin") !== "number") {
-		const now: unknown = Reflect.get(target, "now");
-		if (typeof now !== "function") throw new TypeError("performance.now is not a function");
-		const elapsed: unknown = Reflect.apply(now, target, []);
+		// Computed on first read, never at module load: agentOS builds a module snapshot of the
+		// child, and a clock read at top level would be shared by every process that boots from it.
+		// agentOS refuses the read and then loads the child without the snapshot.
+		let timeOrigin: number | undefined;
 		Reflect.defineProperty(target, "timeOrigin", {
 			configurable: true,
-			value: Date.now() - Number(elapsed),
+			get(): number {
+				if (timeOrigin === undefined) {
+					const now: unknown = Reflect.get(target, "now");
+					if (typeof now !== "function") throw new TypeError("performance.now is not a function");
+					timeOrigin = Date.now() - Number(Reflect.apply(now, target, []));
+				}
+				return timeOrigin;
+			},
 		});
 	}
 	if (typeof Reflect.get(target, "toJSON") !== "function") {

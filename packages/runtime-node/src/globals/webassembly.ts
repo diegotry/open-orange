@@ -1,3 +1,5 @@
+import { intrinsics } from "./intrinsics.js";
+
 type BufferSource = ArrayBuffer | ArrayBufferView;
 
 type ValueType =
@@ -123,28 +125,7 @@ export interface WebAssemblyNamespace {
 	validate(bytes: BufferSource): boolean;
 }
 
-function isWebAssemblyNamespace(value: unknown): value is WebAssemblyNamespace {
-	if (typeof value !== "object" || value === null) {
-		return false;
-	}
-	return [
-		"CompileError",
-		"Global",
-		"Instance",
-		"Memory",
-		"Module",
-		"RuntimeError",
-		"Table",
-		"instantiate",
-		"validate",
-	].every((name) => typeof Reflect.get(value, name) === "function");
+/** Node's WebAssembly namespace, as it was before any Worker code ran. */
+export function nativeWebAssembly(): WebAssemblyNamespace {
+	return intrinsics().webAssembly;
 }
-
-// Preserve Node's full namespace (including host-only helpers used by Undici),
-// while exposing only the Cloudflare-visible contract to Orange code.
-const nativeWebAssembly: unknown = Reflect.get(globalThis, "WebAssembly");
-if (!isWebAssemblyNamespace(nativeWebAssembly)) {
-	throw new Error("Node.js does not provide the required WebAssembly global");
-}
-
-export const WebAssembly = nativeWebAssembly;

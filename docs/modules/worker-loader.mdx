@@ -159,6 +159,11 @@ limit never stops them.
   Worker loads, so an app without dynamic Workers boots none. A prewarmed VM
   has its Node.js process started with Orange's runtime imported. It has seen
   no Worker code or `env`.
+- Each dynamic Worker's Node.js process boots from a V8 snapshot of Orange's
+  runtime, which agentOS builds once per sidecar after the first dynamic
+  Worker, instead of importing the runtime. Each process gets its own copy of
+  the runtime's state, its own randomness, and the current clock. Until the
+  snapshot is built, processes import the runtime.
 - A load takes a prewarmed VM, puts its modules in it, and starts the Worker.
   If the pool is empty, it waits for the VM that is booting, or boots its own.
   The pool refills one VM at a time, shortly after the load finishes.
@@ -402,7 +407,10 @@ data modules in two Workers in a row, Wasm exception handling with exnref, a
 `node:http` server and an Express app in a dynamic Worker, and two bursts of
 loads larger than the VM pool, the second after the first burst's Workers stop
 idle, with each Worker isolated from the others and from the read-only runtime
-mount. A
+mount: no shared files, globals, runtime class state, `process.env`,
+`cloudflare:workers` `env`, or random values, although every process boots
+from one snapshot of the runtime. Two Workers loaded 1 second apart each read
+the current clock. A
 second `orange dev` with a limit of 2 and a 1.5-second idle timeout checks that
 idle Workers stop and load again, that calls longer than the timeout finish,
 that busy Workers fail a new load with `WorkerLoaderLimitError`, and that more

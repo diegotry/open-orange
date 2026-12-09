@@ -2,6 +2,8 @@
 // jsg::JsBufferSource does, so shadowing `buffer`, `byteOffset` or
 // `byteLength` getters on a chunk are never consulted.
 
+import { intrinsics } from "./intrinsics.js";
+
 const typedArrayPrototype = Reflect.getPrototypeOf(Uint8Array.prototype);
 if (typedArrayPrototype === null) throw new Error("%TypedArray%.prototype is missing");
 
@@ -12,7 +14,8 @@ function intrinsicGetter(prototype: object, name: string): (this: unknown) => un
 }
 
 const arrayBufferByteLength = intrinsicGetter(ArrayBuffer.prototype, "byteLength");
-const sharedArrayBufferByteLength = intrinsicGetter(SharedArrayBuffer.prototype, "byteLength");
+const sharedArrayBufferByteLength = (): ((this: unknown) => unknown) =>
+	intrinsics().sharedArrayBufferByteLength;
 const typedArrayBuffer = intrinsicGetter(typedArrayPrototype, "buffer");
 const typedArrayByteOffset = intrinsicGetter(typedArrayPrototype, "byteOffset");
 const typedArrayByteLength = intrinsicGetter(typedArrayPrototype, "byteLength");
@@ -34,7 +37,7 @@ export function isArrayBuffer(value: unknown): value is ArrayBuffer {
 }
 
 export function isSharedArrayBuffer(value: unknown): value is SharedArrayBuffer {
-	return byteLengthOf(sharedArrayBufferByteLength, value) !== undefined;
+	return byteLengthOf(sharedArrayBufferByteLength(), value) !== undefined;
 }
 
 const empty = new Uint8Array(0);
@@ -44,7 +47,7 @@ const empty = new Uint8Array(0);
 // view that a resize left out of bounds, has no bytes.
 export function bufferSourceBytes(value: unknown): Uint8Array | undefined {
 	const bufferLength =
-		byteLengthOf(arrayBufferByteLength, value) ?? byteLengthOf(sharedArrayBufferByteLength, value);
+		byteLengthOf(arrayBufferByteLength, value) ?? byteLengthOf(sharedArrayBufferByteLength(), value);
 	if (bufferLength !== undefined) {
 		// SAFETY: one of the intrinsic byteLength getters accepted the value, so it is an
 		// ArrayBuffer or a SharedArrayBuffer.

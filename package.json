@@ -51,7 +51,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "3.1153.0",
     "@cloudflare/workers-utils": "0.59.0",
-    "@rivet-dev/agentos": "0.5.0-rc.5",
+    "@rivet-dev/agentos": "0.5.0-rc.6",
     "@rivet-dev/durable-object-migrator": "1.0.3",
     "@rivet-dev/sandbox-adapter": "0.5.7",
     "capnweb": "0.12.0",
