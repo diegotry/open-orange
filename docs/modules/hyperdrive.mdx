@@ -44,7 +44,7 @@ string. Keep your Cloudflare `id`: Orange does not use it.
 
 To keep the password out of the config, set
 `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` in `.dev.vars`
-instead. For Neon, Supabase, PlanetScale, and Amazon RDS, see
+instead. For Neon, Supabase, PlanetScale, Amazon RDS, and Prisma Postgres, see
 [Connection strings](#connection-strings).
 
 </Step>
@@ -168,6 +168,7 @@ connection string:
 | [Amazon RDS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_CommonTasks.Connect.html) | `postgres://<user>:<password>@<instance>.<ID>.<region>.rds.amazonaws.com:5432/<database>` | For MySQL, use `mysql://` and port `3306`. The instance must accept connections from the runner. |
 | [Neon](https://neon.com/docs/connect/connect-from-any-app) | `postgresql://<role>:<password>@ep-<compute ID>.<region>.aws.neon.tech/<database>?sslmode=require` | A `-pooler` host, such as `ep-<compute ID>-pooler`, uses Neon's connection pooler. |
 | [Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres) | `postgresql://postgres:<password>@db.<project ref>.supabase.co:5432/postgres` | The direct host uses IPv6 on the Free and Pro plans. On an IPv4-only network, use the session pooler: `postgresql://postgres.<project ref>:<password>@<pooler host>:5432/postgres`. |
+| [Prisma Postgres](https://www.prisma.io/docs/postgres/database/connecting-to-your-database) | `postgres://<user>:<password>@db.prisma.io:5432/postgres?sslmode=require` | The `pooled.db.prisma.io` host uses Prisma Postgres connection pooling. Keep `sslmode=require`, because the database closes a connection without TLS. |
 | A database that you run | `postgres://<user>:<password>@localhost:5432/<database>` | |
 
 #### Deviations
