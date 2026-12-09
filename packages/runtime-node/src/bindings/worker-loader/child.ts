@@ -157,8 +157,11 @@ interface FrameWriter {
 
 // Stdout carries the frames to the parent, so the Worker's own stdout writes
 // travel as frames too. The parent writes them to its stdout. Frames sent in
-// one microtask checkpoint leave in one write, so the messages of a call reach
-// the parent together. Returns the writer for every other frame.
+// one turn of the event loop leave in one write, once its microtasks have run,
+// so a reply whose head, body, and end are sent in one turn reaches the parent
+// in one chunk. A body streamed over several turns leaves in several. Each stdout
+// write is a synchronous call out of the VM. Returns the writer for every other
+// frame.
 function frameStdoutWrites(): FrameWriter {
 	const stdout = process.stdout;
 	const write = stdout.write.bind(stdout);
@@ -171,7 +174,7 @@ function frameStdoutWrites(): FrameWriter {
 	const buffer = {
 		write(text: string): boolean {
 			if (pending === "") {
-				queueMicrotask(() => {
+				setImmediate(() => {
 					const frames = take();
 					if (frames !== "") write(frames);
 				});
