@@ -52,9 +52,12 @@ test("an object that answers before it reads the request body gets the whole bod
 				assert.equal(describe(new Uint8Array(await echoed.arrayBuffer())), describe(body), kind);
 			}
 
-			// An object that drops the body unread still answers, and the next call still works.
-			const cancelled = await call("/cancel", sized());
-			assert.equal(await cancelled.text(), "cancelled\n");
+			// An object that drops the body unread still answers, and the next call still works. The
+			// caller may still be sending when the answer comes, so a few calls cover that race.
+			for (let attempt = 0; attempt < 20; attempt += 1) {
+				const cancelled = await call("/cancel", sized());
+				assert.equal(await cancelled.text(), "cancelled\n", `attempt ${attempt}`);
+			}
 			const next = await call("/answer-first", sized());
 			assert.equal(await next.text(), `started\n${describe(body)}\n`);
 		} finally {

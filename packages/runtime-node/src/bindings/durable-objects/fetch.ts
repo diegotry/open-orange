@@ -195,9 +195,29 @@ function bufferRequestBody(source: ReadableStream<Uint8Array>): {
 	const buffer = new TransformStream<Uint8Array, Uint8Array>(undefined, undefined, {
 		highWaterMark: Number.POSITIVE_INFINITY,
 	});
-	// A failed upload errors `body`, and a cancelled `body` cancels the upload; either way the answer can go.
-	const arrived = source.pipeTo(buffer.writable).catch(() => undefined);
+	// A failed upload errors `body`, and the answer can go. A cancelled `body` keeps reading the
+	// upload and drops the rest: cancelling it would close the gateway's connection while the
+	// caller still sends, and the caller's fetch() would then fail with the answer already sent.
+	const arrived = drainInto(source, buffer.writable.getWriter());
 	return { arrived, body: buffer.readable };
+}
+
+async function drainInto(
+	source: ReadableStream<Uint8Array>,
+	writer: WritableStreamDefaultWriter<Uint8Array>,
+): Promise<void> {
+	const reader = source.getReader();
+	let keeping = true;
+	try {
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			if (keeping) void writer.write(value).catch(() => (keeping = false));
+		}
+		if (keeping) await writer.close().catch(() => undefined);
+	} catch (error: unknown) {
+		await writer.abort(error).catch(() => undefined);
+	}
 }
 
 export async function handleDurableObjectFetch(
