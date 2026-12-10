@@ -75,7 +75,8 @@ export function fetchAdmittedDurableObjectCall(
 	request: Request,
 ): Promise<Response> {
 	return retryDurableObjectAdmission(
-		() => handle.fetch(request.clone()),
+		// A request without a body can be sent again as it is; a clone costs a Request per call.
+		() => handle.fetch(request.body === null ? request : request.clone()),
 		(response) => (response.status === 503 ? (response.headers.get("x-rivet-error") ?? undefined) : undefined),
 		async (response) => {
 			await response.body?.cancel();
