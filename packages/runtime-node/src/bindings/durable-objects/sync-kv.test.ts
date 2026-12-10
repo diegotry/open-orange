@@ -621,3 +621,91 @@ test("sync and async storage wait for an active transaction", async (t) => {
 	assert.equal(synchronized, true);
 	assert.equal(await read, 2);
 });
+
+test("reads before the first write find nothing and do not create storage", (t) => {
+	const { executor, storage } = testDurableObject(t);
+
+	assert.equal(storage.kv.get("missing"), undefined);
+	assert.deepEqual(Array.from(storage.kv.list()), []);
+	const tables = executor.database
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = '_cf_KV'")
+		.all();
+	assert.equal(tables.length, 0);
+});
+
+test("a read after the first write in the same turn finds the value", async (t) => {
+	const { storage } = testDurableObject(t);
+
+	assert.equal(storage.kv.get("key"), undefined);
+	storage.kv.put("key", "value");
+	assert.equal(storage.kv.get("key"), "value");
+	assert.deepEqual(Array.from(storage.kv.list()), [["key", "value"]]);
+	assert.equal(await storage.get("key"), "value");
+});
+
+test("a rolled-back transaction that made the first write leaves storage empty and writable", async (t) => {
+	const { storage } = testDurableObject(t);
+
+	assert.equal(storage.kv.get("a"), undefined);
+	assert.throws(
+		() =>
+			storage.transactionSync(() => {
+				storage.kv.put("a", 1);
+				assert.equal(storage.kv.get("a"), 1);
+				throw new Error("sync marker");
+			}),
+		/sync marker/,
+	);
+	assert.equal(storage.kv.get("a"), undefined);
+	assert.deepEqual(Array.from(storage.kv.list()), []);
+	assert.equal(await storage.get("a"), undefined);
+
+	await storage.transaction(async (transaction) => {
+		await transaction.put("b", 2);
+		assert.equal(await transaction.get("b"), 2);
+		transaction.rollback();
+	});
+	assert.equal(storage.kv.get("b"), undefined);
+	assert.deepEqual(new Map(await storage.list()), new Map());
+
+	storage.kv.put("c", 3);
+	assert.deepEqual(Array.from(storage.kv.list()), [["c", 3]]);
+});
+
+test("reads after deleteAll() find nothing, and a later write is found", async (t) => {
+	const { storage } = testDurableObject(t);
+	storage.kv.put("a", 1);
+
+	await storage.deleteAll();
+	assert.equal(storage.kv.get("a"), undefined);
+	assert.deepEqual(Array.from(storage.kv.list()), []);
+
+	storage.kv.put("b", 2);
+	assert.deepEqual(Array.from(storage.kv.list()), [["b", 2]]);
+});
+
+test("reads find nothing when the KV table disappears without a reported rollback", (t) => {
+	const executor = new TestSqliteExecutor();
+	t.after(() => executor.close());
+	const kv = createSyncKvStorage(new DurableObjectKvStore(() => executor));
+	kv.put("a", 1);
+	executor.database.exec("DROP TABLE _cf_KV");
+
+	assert.equal(kv.get("a"), undefined);
+	assert.deepEqual(Array.from(kv.list()), []);
+	kv.put("b", 2);
+	assert.equal(kv.get("b"), 2);
+});
+
+test("a read reports SQLite errors other than a missing KV table", () => {
+	const failing = {
+		execSync: () => {},
+		executeSync: () => {
+			throw new Error("no such table: other_table");
+		},
+	};
+	const kv = createSyncKvStorage(new DurableObjectKvStore(() => failing));
+
+	assert.throws(() => kv.get("key"), /no such table: other_table/);
+	assert.throws(() => Array.from(kv.list()), /no such table: other_table/);
+});

@@ -2,7 +2,11 @@ import { assertFitsRivetCommit } from "../../internal/rivet-limits.js";
 import { Buffer } from "node:buffer";
 import { deserialize } from "node:v8";
 
-import type { RivetSynchronousSqliteExecutor } from "../../internal/rivetkit.js";
+import type {
+	RivetSqliteBindings,
+	RivetSqliteExecuteResult,
+	RivetSynchronousSqliteExecutor,
+} from "../../internal/rivetkit.js";
 import type {
 	SyncKvListOptions,
 	SyncKvStorage,
@@ -209,23 +213,45 @@ class SyncKvListIterator<T> implements IterableIterator<[string, T]> {
 export class DurableObjectKvStore {
 	readonly #database: () => RivetSynchronousSqliteExecutor;
 	#listGeneration = 0;
+	// Whether `_cf_KV` exists, as workerd's SqliteKv tracks it, so a read runs one statement and
+	// a read before the first write runs none. Undefined until checked once. User SQL cannot name
+	// `_cf_` tables, so only this store creates or drops it; a rollback can undo either.
+	// https://github.com/cloudflare/workerd/blob/80c80a712532b012cbeaef4d08ff6ab15407e960/src/workerd/util/sqlite-kv.c%2B%2B#L32-L91
+	#tableExists: boolean | undefined;
 
 	constructor(database: () => RivetSynchronousSqliteExecutor) {
 		this.#database = database;
 	}
 
-	#tableExists(): boolean {
-		return this.#database().executeSync(tableExistsSql).rows.length > 0;
+	/** Storage calls this when a transaction or savepoint rolls back. The next read checks again. */
+	onRollback(): void {
+		this.#tableExists = undefined;
+	}
+
+	#readRows(sql: string, params?: RivetSqliteBindings): RivetSqliteExecuteResult["rows"] {
+		this.#tableExists ??=
+			this.#database().executeSync(tableExistsSql).rows.length > 0;
+		if (!this.#tableExists) return [];
+		try {
+			return this.#database().executeSync(sql, params).rows;
+		} catch (error: unknown) {
+			// A rollback that storage did not report removed the table. Nothing is stored.
+			if (!(error instanceof Error && error.message.includes("no such table: _cf_KV"))) {
+				throw error;
+			}
+			this.#tableExists = false;
+			return [];
+		}
 	}
 
 	#ensureTable(): void {
 		this.#database().executeSync(createTableSql);
+		this.#tableExists = true;
 	}
 
 	get<T = unknown>(key: string): T | undefined {
 		const normalizedKey = requireKey(key);
-		if (!this.#tableExists()) return undefined;
-		const rows = this.#database().executeSync(getSql, [normalizedKey]).rows;
+		const rows = this.#readRows(getSql, [normalizedKey]);
 		if (rows.length === 0) return undefined;
 		if (rows.length !== 1 || rows[0]?.length !== 1) {
 			throw new Error("RivetKit SQLite returned an invalid KV get result");
@@ -237,10 +263,7 @@ export class DurableObjectKvStore {
 		const normalized = normalizeListOptions(options);
 		this.#listGeneration += 1;
 		const generation = this.#listGeneration;
-		if (!this.#tableExists()) return [];
-		const rows = this.#database().executeSync(
-			normalized.reverse ? listReverseSql : listForwardSql,
-		).rows;
+		const rows = this.#readRows(normalized.reverse ? listReverseSql : listForwardSql);
 		const entries: StoredEntry[] = [];
 		for (const row of rows) {
 			if (row.length !== 2 || typeof row[0] !== "string") {
@@ -301,6 +324,8 @@ export class DurableObjectKvStore {
 				);
 			}
 		}
+		// The caller's transaction reports a rollback of the drop through onRollback().
+		this.#tableExists = false;
 	}
 }
 

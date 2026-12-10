@@ -89,6 +89,33 @@ export class Store extends DurableObject<Env> {
 		};
 	}
 
+	// A fresh object has no KV table until its first write, and a rollback can undo that write.
+	async kvBeforeWrite(): Promise<unknown> {
+		const storage = this.ctx.storage;
+		const read = () => ({ get: storage.kv.get("k") ?? null, list: [...storage.kv.list()] });
+		const before = read();
+		try {
+			storage.transactionSync(() => {
+				storage.kv.put("probe", 0);
+				throw new Error("undo the first write");
+			});
+		} catch {
+			// The rollback is the point.
+		}
+		const syncRollback = { ...read(), probe: storage.kv.get("probe") ?? null };
+		await storage.transaction(async (txn) => {
+			await txn.put("probe", 0);
+			txn.rollback();
+		});
+		const asyncRollback = { ...read(), probe: (await storage.get("probe")) ?? null };
+		storage.kv.put("k", "v");
+		const afterWrite = read();
+		await storage.deleteAll();
+		const afterDeleteAll = read();
+		storage.kv.put("k", "again");
+		return { before, syncRollback, asyncRollback, afterWrite, afterDeleteAll, afterRewrite: read() };
+	}
+
 	async transactionEdges(): Promise<unknown> {
 		const storage = this.ctx.storage;
 		return {
@@ -114,6 +141,7 @@ export default {
 		if (pathname === "/key-value") return Response.json(await stub.keyValueEdges());
 		if (pathname === "/sql-bindings") return Response.json(await stub.sqlBindings());
 		if (pathname === "/transaction") return Response.json(await stub.transactionEdges());
+		if (pathname === "/kv-before-write") return Response.json(await stub.kvBeforeWrite());
 		if (pathname === "/sql-ingest") return Response.json(await stub.sqlIngest());
 		if (pathname === "/sql-without-statement") return Response.json(await stub.sqlWithoutStatement());
 		return new Response("not found", { status: 404 });

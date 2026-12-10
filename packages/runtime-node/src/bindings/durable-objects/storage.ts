@@ -1365,7 +1365,10 @@ class DurableObjectStorageImplementation implements DurableObjectStorage {
 			},
 			database,
 			kind: "async",
-			rollback: () => database.rollbackSync(),
+			rollback: () => {
+				this.#kvStore.onRollback();
+				database.rollbackSync();
+			},
 			rootId,
 			status: "active",
 		};
@@ -1401,6 +1404,7 @@ class DurableObjectStorageImplementation implements DurableObjectStorage {
 			database: parent.database,
 			kind: "async",
 			rollback: () => {
+				this.#kvStore.onRollback();
 				parent.database.executeSync(`ROLLBACK TO ${name}`);
 				parent.database.executeSync(`RELEASE ${name}`);
 			},
@@ -1502,6 +1506,7 @@ class DurableObjectStorageImplementation implements DurableObjectStorage {
 			database.executeSync(`RELEASE ${name}`);
 			return result;
 		} catch (error: unknown) {
+			this.#kvStore.onRollback();
 			this.#rollbackWithoutMasking(() =>
 				database.executeSync(`ROLLBACK TO ${name}`),
 			);

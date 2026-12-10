@@ -43,6 +43,20 @@ test("Durable Object storage accepts what workerd's SQLite backend accepts, and 
 				});
 			});
 
+			await t.test("sync KV reads before the first write, after a rolled-back first write, and after deleteAll() find nothing, without failing SQLite", async () => {
+				const failures = () => dev.output().split("\n").filter((line) => line.includes("sqlite operation failed")).length;
+				const failuresBefore = failures();
+				assert.deepEqual(await dev.json("/kv-before-write"), {
+					before: { get: null, list: [] },
+					syncRollback: { get: null, list: [], probe: null },
+					asyncRollback: { get: null, list: [], probe: null },
+					afterWrite: { get: "v", list: [["k", "v"]] },
+					afterDeleteAll: { get: null, list: [] },
+					afterRewrite: { get: "again", list: [["k", "again"]] },
+				});
+				assert.equal(failures(), failuresBefore, dev.output());
+			});
+
 			await t.test("a transaction rejects deleteAll() and writes after rollback() with workerd's errors", async () => {
 				const error = (message: string) => ({ error: { isDOMException: false, isTypeError: false, message, name: "Error" } });
 				assert.deepEqual(await dev.json("/transaction"), {
