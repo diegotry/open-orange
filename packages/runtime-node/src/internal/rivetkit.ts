@@ -876,6 +876,111 @@ function lifecycleRejection(error: RivetErrorCode | undefined): "gone" | "retry"
 const createPendingCode = "create_pending";
 const createPendingWaitMs = 30_000;
 
+// Resolving a key sends no Durable Object call: it looks the actor up, or creates and starts it.
+// A keyed actor's ID is derived from its namespace, name, and key, so sending the create again
+// reaches the same actor and cannot make a second one.
+// https://github.com/rivet-dev/rivet/blob/c34d8961c4f21051e7bfad5d3d4c3e66f86ecb2c/engine/packages/api-public-shim/src/routes.rs#L108-L134
+// Every call that shares one resolution fails with it, so a resolution that the Engine's storage
+// refuses or fails for now, such as a new object's creation on a busy host, is resolved again:
+// with jittered exponential backoff within a deadline, under a retry budget shared by every key,
+// and only a few times for `core.internal_error`, which may not be transient.
+const transientResolutionErrors: ReadonlySet<string> = new Set([
+	"core.internal_error",
+	"depot.overloaded",
+	"depot.request_deadline_exceeded",
+	"depot.unavailable",
+]);
+
+export interface ResolutionRetry {
+	deadlineMs: number;
+	baseDelayMs: number;
+	maxDelayMs: number;
+	internalErrorAttempts: number;
+	budget: ResolutionRetryBudget;
+	now: () => number;
+	random: () => number;
+	sleep: (ms: number) => Promise<unknown>;
+}
+
+/** Retries left for every key's resolution: refills `perSecond`, holds at most `burst`. */
+export class ResolutionRetryBudget {
+	#tokens: number;
+	#refilledAt: number;
+
+	constructor(
+		readonly perSecond: number,
+		readonly burst: number,
+		now: number,
+	) {
+		this.#tokens = burst;
+		this.#refilledAt = now;
+	}
+
+	take(now: number): boolean {
+		this.#tokens = Math.min(this.burst, this.#tokens + ((now - this.#refilledAt) / 1000) * this.perSecond);
+		this.#refilledAt = now;
+		if (this.#tokens < 1) return false;
+		this.#tokens -= 1;
+		return true;
+	}
+}
+
+const defaultResolutionRetry: ResolutionRetry = {
+	deadlineMs: 30_000,
+	baseDelayMs: 250,
+	maxDelayMs: 4_000,
+	internalErrorAttempts: 3,
+	budget: new ResolutionRetryBudget(20, 50, Date.now()),
+	now: Date.now,
+	random: Math.random,
+	sleep: (ms) => delay(ms),
+};
+
+function retryAfterMs(error: unknown): number | undefined {
+	const metadata: unknown = error instanceof Error ? Reflect.get(error, "metadata") : undefined;
+	const value: unknown = isRecord(metadata) ? metadata.retry_after_ms : undefined;
+	return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+export async function retryResolution(
+	resolve: () => Promise<string>,
+	options: ResolutionRetry = defaultResolutionRetry,
+): Promise<string> {
+	const deadline = options.now() + options.deadlineMs;
+	for (let attempt = 1; ; attempt++) {
+		try {
+			return await resolve();
+		} catch (error: unknown) {
+			const code = rivetErrorOf(error);
+			const name = code === undefined ? undefined : `${code.group}.${code.code}`;
+			if (name === undefined || !transientResolutionErrors.has(name)) throw error;
+			if (name === "core.internal_error" && attempt >= options.internalErrorAttempts) throw error;
+			const backoff = Math.min(options.maxDelayMs, options.baseDelayMs * 2 ** (attempt - 1));
+			const wait = Math.max(retryAfterMs(error) ?? 0, backoff / 2 + (options.random() * backoff) / 2);
+			if (options.now() + wait >= deadline || !options.budget.take(options.now())) throw error;
+			await options.sleep(wait);
+		}
+	}
+}
+
+/** Waits for `promise`, a resolution other calls may share, unless `signal` aborts first. */
+export async function untilAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+	if (signal === undefined) return await promise;
+	signal.throwIfAborted();
+	let onAbort: (() => void) | undefined;
+	try {
+		return await Promise.race([
+			promise,
+			new Promise<never>((_, reject) => {
+				onAbort = () => reject(signal.reason);
+				signal.addEventListener("abort", onAbort, { once: true });
+			}),
+		]);
+	} finally {
+		if (onAbort !== undefined) signal.removeEventListener("abort", onAbort);
+	}
+}
+
 // Looks the actor up by key until the Engine has created it.
 async function waitForCreatedActor(
 	control: RivetKitClient,
@@ -1212,12 +1317,14 @@ export function createRivetActorClient(
 			send: (actorId: string) => Promise<Result>,
 			rejectionOf: (result: Result) => Promise<RivetErrorCode | undefined>,
 			resend: LifecycleResend = "any",
+			signal?: AbortSignal,
 		): Promise<Result> => {
 			const resends = (code: RivetErrorCode | undefined): boolean =>
 				resend === "any" ||
 				(resend === "beforeDispatch" && code?.group === "actor" && beforeDispatchActorCodes.has(code.code));
 			for (let attempt = 1; ; attempt++) {
-				const actorId = await resolveActorId(cacheKey, resolve);
+				// The resolution is shared, so an aborted call stops waiting for it without cancelling it.
+				const actorId = await untilAborted(resolveActorId(cacheKey, resolve), signal);
 				await actorGatewayToken(actorId, mintToken);
 				let result: Result;
 				try {
@@ -1242,8 +1349,8 @@ export function createRivetActorClient(
 		return {
 			action: ({ sendOnce, ...options }) =>
 				sendOnce === true
-					? call((actorId) => sendActionOnce(actorId, options), neverRejected, "beforeDispatch")
-					: call((actorId) => gateway.getForId(actorName, actorId).action(options), neverRejected),
+					? call((actorId) => sendActionOnce(actorId, options), neverRejected, "beforeDispatch", options.signal)
+					: call((actorId) => gateway.getForId(actorName, actorId).action(options), neverRejected, "any", options.signal),
 			// Each attempt sends a copy of the body, so a later attempt can send it again, as a
 			// RivetKit key handle does.
 			// https://github.com/rivet-dev/rivet/blob/7d2fda3749f785619883c46aed963fb7b48994e6/rivetkit-typescript/packages/rivetkit/src/client/actor-handle.ts#L788-L790
@@ -1252,6 +1359,7 @@ export function createRivetActorClient(
 					(actorId) => gateway.getForId(actorName, actorId).fetch(request.body === null ? request : request.clone()),
 					rivetErrorOfResponse,
 					fetchOptions?.sendOnce === true ? "never" : "any",
+					request.signal,
 				),
 			webSocket: (path) => call((actorId) => gateway.getForId(actorName, actorId).webSocket(path), neverRejected),
 		};
@@ -1280,26 +1388,32 @@ export function createRivetActorClient(
 		fork: async (actorName, sourceActorId, key, input) =>
 			await (await control.fork(actorName, sourceActorId, { input, key: [...key] })).resolve(),
 		get: (actorName, key) =>
-			actorHandle(actorName, key, async () => await control.get(actorName, [...key]).resolve(), 24),
+			actorHandle(
+				actorName,
+				key,
+				() => retryResolution(async () => await control.get(actorName, [...key]).resolve()),
+				24,
+			),
 		resolve: async (actorName, key) => await control.get(actorName, [...key]).resolve(),
 		getOrCreate: (actorName, key, createWithInput) =>
 			actorHandle(
 				actorName,
 				key,
-				async () => {
-					try {
-						return await control
-							.getOrCreate(
-								actorName,
-								[...key],
-								...(createWithInput === undefined ? [] : [{ createWithInput }]),
-							)
-							.resolve();
-					} catch (error: unknown) {
-						if (rivetErrorOf(error)?.code !== createPendingCode) throw error;
-						return await waitForCreatedActor(control, actorName, key, error);
-					}
-				},
+				() =>
+					retryResolution(async () => {
+						try {
+							return await control
+								.getOrCreate(
+									actorName,
+									[...key],
+									...(createWithInput === undefined ? [] : [{ createWithInput }]),
+								)
+								.resolve();
+						} catch (error: unknown) {
+							if (rivetErrorOf(error)?.code !== createPendingCode) throw error;
+							return await waitForCreatedActor(control, actorName, key, error);
+						}
+					}),
 				60,
 			),
 	};
