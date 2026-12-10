@@ -2,15 +2,17 @@ import { assertFitsRivetCommit } from "../../internal/rivet-limits.js";
 import { Buffer } from "node:buffer";
 import { deserialize } from "node:v8";
 
-import type { RivetSynchronousSqliteExecutor } from "../../internal/rivetkit.js";
+import type {
+	RivetSqliteBindings,
+	RivetSqliteExecuteResult,
+	RivetSynchronousSqliteExecutor,
+} from "../../internal/rivetkit.js";
 import type {
 	SyncKvListOptions,
 	SyncKvStorage,
 } from "../../modules/cloudflare-workers/durable-object.js";
 import { serializeUnshared } from "../../internal/v8-serialize.js";
 
-const tableExistsSql =
-	"SELECT name FROM sqlite_master WHERE type = 'table' AND name = '_cf_KV'";
 const createTableSql =
 	"CREATE TABLE IF NOT EXISTS _cf_KV (key TEXT PRIMARY KEY, value BLOB) WITHOUT ROWID";
 const getSql = "SELECT value FROM _cf_KV WHERE key = ?";
@@ -214,8 +216,15 @@ export class DurableObjectKvStore {
 		this.#database = database;
 	}
 
-	#tableExists(): boolean {
-		return this.#database().executeSync(tableExistsSql).rows.length > 0;
+	// The table is created by the first write. Reads run without checking for it first, which
+	// would cost a second SQLite call on every read; a missing table means nothing is stored.
+	#readRows(sql: string, params?: RivetSqliteBindings): RivetSqliteExecuteResult["rows"] {
+		try {
+			return this.#database().executeSync(sql, params).rows;
+		} catch (error: unknown) {
+			if (isMissingKvTable(error)) return [];
+			throw error;
+		}
 	}
 
 	#ensureTable(): void {
@@ -224,8 +233,7 @@ export class DurableObjectKvStore {
 
 	get<T = unknown>(key: string): T | undefined {
 		const normalizedKey = requireKey(key);
-		if (!this.#tableExists()) return undefined;
-		const rows = this.#database().executeSync(getSql, [normalizedKey]).rows;
+		const rows = this.#readRows(getSql, [normalizedKey]);
 		if (rows.length === 0) return undefined;
 		if (rows.length !== 1 || rows[0]?.length !== 1) {
 			throw new Error("RivetKit SQLite returned an invalid KV get result");
@@ -237,10 +245,7 @@ export class DurableObjectKvStore {
 		const normalized = normalizeListOptions(options);
 		this.#listGeneration += 1;
 		const generation = this.#listGeneration;
-		if (!this.#tableExists()) return [];
-		const rows = this.#database().executeSync(
-			normalized.reverse ? listReverseSql : listForwardSql,
-		).rows;
+		const rows = this.#readRows(normalized.reverse ? listReverseSql : listForwardSql);
 		const entries: StoredEntry[] = [];
 		for (const row of rows) {
 			if (row.length !== 2 || typeof row[0] !== "string") {
@@ -302,6 +307,10 @@ export class DurableObjectKvStore {
 			}
 		}
 	}
+}
+
+function isMissingKvTable(error: unknown): boolean {
+	return error instanceof Error && error.message.includes("no such table: _cf_KV");
 }
 
 function userSchemaName(value: unknown): string | undefined {

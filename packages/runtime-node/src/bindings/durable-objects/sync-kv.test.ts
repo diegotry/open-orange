@@ -621,3 +621,29 @@ test("sync and async storage wait for an active transaction", async (t) => {
 	assert.equal(synchronized, true);
 	assert.equal(await read, 2);
 });
+
+test("reads before the first write find nothing without creating the KV table", (t) => {
+	const executor = new TestSqliteExecutor();
+	t.after(() => executor.close());
+	const kv = createSyncKvStorage(new DurableObjectKvStore(() => executor));
+
+	assert.equal(kv.get("missing"), undefined);
+	assert.deepEqual(Array.from(kv.list()), []);
+	const tables = executor.database
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = '_cf_KV'")
+		.all();
+	assert.equal(tables.length, 0);
+});
+
+test("a read reports SQLite errors other than a missing KV table", () => {
+	const failing = {
+		execSync: () => {},
+		executeSync: () => {
+			throw new Error("no such table: other_table");
+		},
+	};
+	const kv = createSyncKvStorage(new DurableObjectKvStore(() => failing));
+
+	assert.throws(() => kv.get("key"), /no such table: other_table/);
+	assert.throws(() => Array.from(kv.list()), /no such table: other_table/);
+});
